@@ -218,13 +218,18 @@ namespace NiniaPrototype
             if (game != null) game.Enemies.Remove(this);
         }
 
-        /// <summary>Swing around 'center' by 'degrees', hitting every enemy on the way.</summary>
-        public void Swing(Vector2 center, float degrees, float damage, float duration)
+        /// <summary>
+        /// Swing around 'center' by 'degrees', then keep flying along the swing direction at 'flingSpeed'
+        /// until it slows down. Hits every enemy it touches on the way, at the moment it touches them.
+        /// </summary>
+        public void Swing(Vector2 center, float degrees, float damage, float duration, float flingSpeed)
         {
-            StartCoroutine(SwingRoutine(center, degrees, damage, duration));
+            StartCoroutine(SwingRoutine(center, degrees, damage, duration, flingSpeed));
         }
 
-        IEnumerator SwingRoutine(Vector2 center, float degrees, float damage, float duration)
+        const float FlingDecel = 14f;
+
+        IEnumerator SwingRoutine(Vector2 center, float degrees, float damage, float duration, float flingSpeed)
         {
             IsSwinging = true;
             knockVelocity = Vector2.zero;
@@ -234,32 +239,53 @@ namespace NiniaPrototype
             float r = Mathf.Max(offset.magnitude, Radius + game.Ninja.radius + 0.3f);
             Vector2 start = offset.sqrMagnitude > 0.0001f ? offset.normalized * r : Vector2.up * r;
 
+            // Swing at constant speed, so there is no pause between the swing and the fling.
+            Vector2 p = transform.position;
             float t = 0f;
             while (t < duration)
             {
                 t += Time.deltaTime;
                 float k = Mathf.Clamp01(t / duration);
-                k = 1f - (1f - k) * (1f - k); // ease out
-                Vector2 p = center + (Vector2)(Quaternion.Euler(0f, 0f, degrees * k) * start);
+                Vector2 next = center + (Vector2)(Quaternion.Euler(0f, 0f, degrees * k) * start);
+                Vector2 moveDir = (next - p).sqrMagnitude > 0f ? (next - p).normalized : Vector2.zero;
+                p = next;
                 transform.position = p;
+                HitOthers(p, moveDir, damage, alreadyHit);
+                yield return null;
+            }
 
-                foreach (ProtoEnemy other in game.Enemies.ToArray())
-                {
-                    if (other == this || other.IsDead || alreadyHit.Contains(other)) continue;
-                    Vector2 diff = (Vector2)other.transform.position - p;
-                    if (diff.magnitude < Radius + other.Radius + 0.15f)
-                    {
-                        alreadyHit.Add(other);
-                        other.TakeHit(damage, diff, 1.5f, 0.5f, false, true);
-                        game.Shake(0.08f);
-                    }
-                }
+            // Fling: continue along the tangent of the swing.
+            Vector2 radial = (p - center).normalized;
+            Vector2 tangent = degrees > 0f ? new Vector2(-radial.y, radial.x) : new Vector2(radial.y, -radial.x);
+            Vector2 velocity = tangent * flingSpeed;
+            while (velocity.magnitude > 0.5f)
+            {
+                p += velocity * Time.deltaTime;
+                velocity = Vector2.MoveTowards(velocity, Vector2.zero, FlingDecel * Time.deltaTime);
+                transform.position = p;
+                HitOthers(p, tangent, damage, alreadyHit);
                 yield return null;
             }
 
             IsSwinging = false;
-            Vector2 outward = ((Vector2)transform.position - center).normalized;
-            TakeHit(damage * 0.5f, outward, 1f, 0.6f, false, true);
+            TakeHit(damage * 0.5f, tangent, 0f, 0.6f, false, true);
+        }
+
+        void HitOthers(Vector2 p, Vector2 moveDir, float damage, System.Collections.Generic.HashSet<ProtoEnemy> alreadyHit)
+        {
+            foreach (ProtoEnemy other in game.Enemies.ToArray())
+            {
+                if (other == this || other.IsDead || alreadyHit.Contains(other)) continue;
+                Vector2 diff = (Vector2)other.transform.position - p;
+                if (diff.magnitude < Radius + other.Radius + 0.15f)
+                {
+                    alreadyHit.Add(other);
+                    // Knock them along the throw, slightly away from the impact point.
+                    Vector2 knockDir = (moveDir + diff.normalized * 0.5f).normalized;
+                    other.TakeHit(damage, knockDir, 1.5f, 0.5f, false, true);
+                    game.Shake(0.08f);
+                }
+            }
         }
     }
 }

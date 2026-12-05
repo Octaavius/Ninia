@@ -8,6 +8,13 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
 ## [Unreleased]
 
 ### Added
+- 2026-12-05 — Prototype: weapon boxes and durability. Four boxes at the bottom of the screen switch weapons
+  (keys 1–4 still work). Each enemy hit uses durability (a heavy strike uses 2 per enemy); a broken weapon
+  does 40% damage with a grey slash and no knockback (added 2026-12-06), so it can't keep enemies away. Weapons repair while not held (full in about 12 s), so switching
+  weapons is part of the fight. The old top-left weapon button is gone. The Wide sweep is now "Sweep".
+- 2026-12-05 — Prototype: tap strike. A quick tap, released without moving, strikes toward the tapped point,
+  exactly like a swipe in that direction (combos included). Fires on release, so it doesn't clash with
+  charging a heavy strike. Can be switched off with the "Tap strike" HUD button or `tapToStrike` in the Inspector.
 - 2026-12-05 — `CLAUDE.md` with project overview, rules and known issues, and a `pre-commit` skill
   (`.claude/skills/pre-commit/`) with the checklist to run before every commit.
 - 2026-12-05 — Combat prototype in `Assets/Scripts/Prototype/`, separate from the original game.
@@ -21,10 +28,36 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
   - Hit feedback: hitstop, screen shake, damage numbers.
 
 ### Changed
+- 2026-12-05 — Prototype, from play-testing feedback:
+  - Normal strikes have no cooldown any more; weapon durability limits spamming instead. The only pause left
+    is 0.3 s after a heavy strike (its drawback), and swipes during it run as soon as it ends.
+    This replaces the earlier 1 s of slower strikes after a heavy strike. Reverse keeps its +30% damage.
+  - Throw is now its own gesture: hit an enemy, then bend the swipe about 90° without lifting the finger.
+    A separate 90° swipe is just a normal strike, so throws no longer happen by accident.
+    While the finger is still down after a hit, a pulsing cyan ring marks the enemy the bend would throw.
+    Throw has a 1.5 s cooldown, shown in the HUD.
+  - Changing direction without lifting the finger always does something: a throw (about 90° after a hit,
+    throw ready) or otherwise a new strike, so zigzags chain strikes. Before, it did nothing when no throw
+    was possible, which felt like strikes in a new direction being ignored.
+    At most 2 such chained strikes per touch (`maxChainedStrikes`); further bends show a grey slash until
+    the finger lifts, so circling the finger no longer strikes endlessly. Throws don't count toward the limit.
+  - A short flick that never reached full swipe length now strikes on release instead of being ignored.
+  - Knockback goes mostly along the strike direction instead of straight away from the ninja: enemies in
+    the middle fly straight back, enemies at the sides are pushed toward the middle, so strikes group
+    enemies up for a heavy strike. Whirlwind still pushes outward. Tunable as `knockbackAwayBlend`.
+  - Auto-aim removed. Instead, the real hit area is 10° wider on each side and 0.25 units longer than
+    the drawn one.
+  - Heavy strike hits every enemy in its area; it used to stop at the weapon's target limit (2 for the Sword).
+  - Thrown enemies keep flying along the swing after the 90° turn and hit enemies the moment they touch them,
+    instead of stopping and then being knocked outward.
+  - The heavy-strike charge ring stays hidden for the first 0.15 s and then fades in from transparent,
+    so quick swipes no longer flash it. The heavy strike still triggers at 0.3 s.
 - 2026-12-05 — `CLAUDE.md`: added the target architecture for new code (ScriptableObject data, events,
   game state machine, composition, few singletons, factory + pooling, input separate from actions).
 
 ### Fixed
+- 2026-12-05 — Prototype: holding still during the heavy-strike cooldown made the heavy strike ready the moment
+  the cooldown ended. Charging now only starts once the cooldown is over.
 - 2026-12-05 — Prototype: swipes that seemed to do nothing.
   - A 90° swipe after a hit used to only throw the last enemy; it now also strikes where you swiped.
   - A swipe made up to 0.2 s before the strike cooldown ends is remembered and runs when it ends,

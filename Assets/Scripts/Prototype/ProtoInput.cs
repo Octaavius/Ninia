@@ -5,33 +5,68 @@ namespace NiniaPrototype
 {
     /// <summary>
     /// Reads one finger (or the mouse in the editor) and turns it into strikes:
-    ///  - swipe in any direction                      -> normal strike
-    ///  - hold still for heavyHoldTime, then swipe    -> heavy strike
+    ///  - swipe in any direction                       -> Swiped (normal strike)
+    ///  - hold still for heavyHoldTime, then swipe     -> Swiped with heavy = true
+    ///  - after a swipe, change direction without
+    ///    lifting the finger                           -> Turned (the ninja decides: throw or another strike).
+    ///                                                    Can repeat, so zigzags chain strikes.
+    ///  - quick tap (released without moving)          -> Tapped, with the tap's screen position
+    ///  - short flick that never reached swipe length  -> Swiped on release
     /// </summary>
     public class ProtoInput : MonoBehaviour
     {
         [Tooltip("Swipe length needed, as a fraction of the screen's short side.")]
         public float minSwipeFraction = 0.06f;
+        [Tooltip("A movement this long (fraction of the short side) still counts as a swipe when released early.")]
+        public float minFlickFraction = 0.035f;
         [Tooltip("How far the finger may drift while holding, as a fraction of the screen's short side.")]
         public float holdDeadzoneFraction = 0.025f;
         [Tooltip("Seconds to hold still before a swipe becomes a heavy strike.")]
         public float heavyHoldTime = 0.3f;
 
+        [Header("Tap strike (strike toward where you tap)")]
+        public bool tapToStrike = true;
+        [Tooltip("A press released within this many seconds without moving counts as a tap.")]
+        public float maxTapTime = 0.25f;
+
+        [Header("Direction change without lifting")]
+        [Tooltip("Length of the new part, as a fraction of the screen's short side.")]
+        public float minTurnFraction = 0.06f;
+        [Tooltip("Smaller direction changes are treated as the same swipe curving.")]
+        public float minTurnAngle = 35f;
+
         /// <summary>Normalized direction (screen space equals world space for this camera) and whether it is heavy.</summary>
         public event Action<Vector2, bool> Swiped;
+        /// <summary>Previous direction and the new one, after the finger changed direction without lifting.</summary>
+        public event Action<Vector2, Vector2> Turned;
+        /// <summary>Screen position of a quick tap. Fires on release, only when tapToStrike is on.</summary>
+        public event Action<Vector2> Tapped;
 
         /// <summary>Presses that start in this many pixels at the top of the screen belong to the HUD.</summary>
         [NonSerialized] public float IgnoreTopPixels;
+        /// <summary>Presses that start in this many pixels at the bottom of the screen belong to the weapon boxes.</summary>
+        [NonSerialized] public float IgnoreBottomPixels;
+
+        /// <summary>Asked every frame while the finger holds still; heavy-strike charge only builds while it returns true.</summary>
+        [NonSerialized] public Func<bool> CanCharge;
 
         public bool IsPressed { get; private set; }
         public bool IsHoldingStill => IsPressed && !moved;
+        /// <summary>How long the finger has held still (used for taps).</summary>
         public float HoldTime { get; private set; }
-        public float HeavyCharge01 => heavyHoldTime <= 0f ? 1f : Mathf.Clamp01(HoldTime / heavyHoldTime);
+        /// <summary>Hold time that counts toward the heavy strike: only while CanCharge allows it.</summary>
+        public float ChargeTime { get; private set; }
+        public float HeavyCharge01 => heavyHoldTime <= 0f ? 1f : Mathf.Clamp01(ChargeTime / heavyHoldTime);
+        /// <summary>Goes up by one with every new touch, so others can tell which touch a swipe came from.</summary>
+        public int TouchId { get; private set; }
 
         Vector2 startPos;
         bool moved;
         bool heavyArmed;
         bool swipeDone;
+        Vector2 lastDir;
+        Vector2 pivot;      // furthest point along lastDir: where a direction change starts
+        float pivotProjection;
 
         enum Phase { None, Began, Held, Ended }
 
@@ -40,19 +75,32 @@ namespace NiniaPrototype
             switch (ReadPointer(out Vector2 pos))
             {
                 case Phase.Began:
-                    if (pos.y > Screen.height - IgnoreTopPixels) return;
+                    if (pos.y > Screen.height - IgnoreTopPixels || pos.y < IgnoreBottomPixels) return;
                     IsPressed = true;
+                    TouchId++;
                     startPos = pos;
                     moved = false;
                     heavyArmed = false;
                     swipeDone = false;
                     HoldTime = 0f;
+                    ChargeTime = 0f;
                     break;
                 case Phase.Held:
                     if (IsPressed) Track(pos);
                     break;
                 case Phase.Ended:
-                    if (IsPressed) Track(pos);
+                    if (!IsPressed) break;
+                    Track(pos);
+                    float shortSide = Mathf.Min(Screen.width, Screen.height);
+                    Vector2 delta = pos - startPos;
+                    if (!moved)
+                    {
+                        if (tapToStrike && HoldTime <= maxTapTime) Tapped?.Invoke(startPos);
+                    }
+                    else if (!swipeDone && delta.magnitude >= minFlickFraction * shortSide)
+                    {
+                        Swiped?.Invoke(delta.normalized, heavyArmed); // short flick
+                    }
                     IsPressed = false;
                     break;
             }
@@ -68,20 +116,49 @@ namespace NiniaPrototype
                 if (delta.magnitude > holdDeadzoneFraction * shortSide)
                 {
                     moved = true;
-                    heavyArmed = HoldTime >= heavyHoldTime;
+                    heavyArmed = ChargeTime >= heavyHoldTime;
                 }
                 else
                 {
                     HoldTime += Time.unscaledDeltaTime;
+                    if (CanCharge == null || CanCharge()) ChargeTime += Time.unscaledDeltaTime;
                     return;
                 }
             }
 
-            if (!swipeDone && delta.magnitude >= minSwipeFraction * shortSide)
+            if (!swipeDone)
             {
-                swipeDone = true;
-                Swiped?.Invoke(delta.normalized, heavyArmed);
+                if (delta.magnitude >= minSwipeFraction * shortSide)
+                {
+                    swipeDone = true;
+                    StartSegment(delta.normalized, pos);
+                    Swiped?.Invoke(lastDir, heavyArmed);
+                }
+                return;
             }
+
+            // While the finger keeps going the same way, move the pivot along with it.
+            float projection = Vector2.Dot(pos, lastDir);
+            if (projection > pivotProjection)
+            {
+                pivotProjection = projection;
+                pivot = pos;
+            }
+
+            Vector2 bend = pos - pivot;
+            if (bend.magnitude < minTurnFraction * shortSide) return;
+            if (Vector2.Angle(lastDir, bend) < minTurnAngle) return;
+
+            Vector2 previous = lastDir;
+            StartSegment(bend.normalized, pos);
+            Turned?.Invoke(previous, lastDir);
+        }
+
+        void StartSegment(Vector2 dir, Vector2 pos)
+        {
+            lastDir = dir;
+            pivot = pos;
+            pivotProjection = Vector2.Dot(pos, dir);
         }
 
         static Phase ReadPointer(out Vector2 pos)

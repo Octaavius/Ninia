@@ -57,7 +57,8 @@ namespace NiniaPrototype
 
         readonly List<FloatingText> floatingTexts = new();
         const float FloatingTextLife = 0.7f;
-        const float HudHeight = 150f; // in GUI units, see GuiScale
+        const float HudHeight = 110f;       // top HUD, in GUI units (see GuiScale)
+        const float WeaponBarHeight = 110f; // weapon boxes at the bottom, in GUI units
 
         GUIStyle labelStyle, rightLabelStyle, smallStyle, bigStyle, buttonStyle, floatStyle;
 
@@ -88,6 +89,8 @@ namespace NiniaPrototype
             Ninja = new GameObject("Ninja").AddComponent<ProtoNinja>();
             Ninja.Init(this);
             PlayerInput.Swiped += Ninja.OnSwipe;
+            PlayerInput.Turned += Ninja.OnTurn;
+            PlayerInput.Tapped += Ninja.OnTap;
 
             Spawner = gameObject.AddComponent<ProtoSpawner>();
             Spawner.Init(this, DefaultSpawnTable());
@@ -119,12 +122,13 @@ namespace NiniaPrototype
         {
             UpdateCameraSize();
             PlayerInput.IgnoreTopPixels = HudHeight * GuiScale;
+            PlayerInput.IgnoreBottomPixels = WeaponBarHeight * GuiScale;
 
             if (!IsOver) Elapsed += Time.deltaTime;
 
             // Editor shortcuts.
             for (int i = 0; i < Ninja.weapons.Length && i < 9; i++)
-                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) Ninja.weaponIndex = i;
+                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) Ninja.SelectWeapon(i);
             if (IsOver && Input.GetKeyDown(KeyCode.R)) Restart();
 
             shake = Mathf.MoveTowards(shake, 0f, Time.unscaledDeltaTime * 1.5f);
@@ -148,6 +152,9 @@ namespace NiniaPrototype
             Kills++;
             Score += enemy.Type.score;
         }
+
+        public Vector2 ScreenToWorld(Vector2 screenPos) =>
+            cam.ScreenToWorldPoint(new Vector3(screenPos.x, screenPos.y, -camBasePos.z)) - (cam.transform.position - camBasePos);
 
         public void Shake(float amount) => shake = Mathf.Max(shake, amount);
 
@@ -227,25 +234,27 @@ namespace NiniaPrototype
             GUI.Label(new Rect(hpRect.x + 8f, hpRect.y, hpRect.width, hpRect.height), $"HP {Mathf.CeilToInt(Ninja.Hp)}", labelStyle);
 
             // Score.
-            GUI.Label(new Rect(w - 216f, 16f, 200f, 60f), $"Score {Score}\n{Elapsed:0}s  ·  {Kills} kills", rightLabelStyle);
+            GUI.Label(new Rect(w * 0.5f + 8f, 16f, w * 0.5f - 24f, 28f), $"Score {Score}  ·  {Elapsed:0}s", rightLabelStyle);
 
-            // Weapon switch.
-            if (GUI.Button(new Rect(16f, 52f, barW, 44f), $"Weapon: {Ninja.Weapon.name}  >", buttonStyle))
-                Ninja.NextWeapon();
+            // Tap strike on/off.
+            if (GUI.Button(new Rect(w * 0.5f + 8f, 52f, w * 0.5f - 24f, 44f), PlayerInput.tapToStrike ? "Tap strike: ON" : "Tap strike: OFF", buttonStyle))
+                PlayerInput.tapToStrike = !PlayerInput.tapToStrike;
 
-            // Heavy strike status.
-            string heavy = Ninja.HeavyCooldownLeft > 0f
-                ? $"Heavy: {Ninja.HeavyCooldownLeft:0.0}s"
-                : "Heavy: ready";
-            if (Ninja.InRecovery) heavy += "  (recovering)";
-            GUI.Label(new Rect(16f, 102f, w - 32f, 30f), heavy, labelStyle);
+            // Heavy strike and throw status.
+            string heavy = Ninja.HeavyCooldownLeft > 0f ? $"Heavy: {Ninja.HeavyCooldownLeft:0.0}s" : "Heavy: ready";
+            string thrw = Ninja.ThrowCooldownLeft > 0f ? $"Throw: {Ninja.ThrowCooldownLeft:0.0}s" : "Throw: ready";
+            GUI.Label(new Rect(16f, 52f, w * 0.5f - 24f, 48f), heavy + "\n" + thrw, statusStyle);
 
-            // Help.
-            GUI.Label(new Rect(16f, h - 110f, w - 32f, 100f),
-                "Swipe any direction: strike\n" +
+            // Help, just above the weapon boxes.
+            GUI.Label(new Rect(16f, h - WeaponBarHeight - 112f, w - 32f, 104f),
+                "Swipe any direction: strike · Tap: strike toward the tap (if ON)\n" +
                 "Hold still ~0.3s, then swipe: heavy strike\n" +
-                "Hit, then swipe same way: repeat · opposite: reverse · 90°: throw",
+                "Hit, then bend the swipe 90° without lifting: throw (cyan ring)\n" +
+                "Next swipe same way: repeat · opposite: reverse\n" +
+                "Weapons wear out with every hit and repair while not held",
                 smallStyle);
+
+            DrawWeaponBoxes(w, h);
 
             if (IsOver)
             {
@@ -257,7 +266,38 @@ namespace NiniaPrototype
             }
         }
 
-        GUIStyle labelStyleCentered;
+        GUIStyle labelStyleCentered, statusStyle, boxNameStyle;
+
+        void DrawWeaponBoxes(float w, float h)
+        {
+            int n = Ninja.weapons.Length;
+            const float gap = 8f;
+            float boxW = (w - 32f - gap * (n - 1)) / n;
+            float boxH = WeaponBarHeight - 24f;
+            float y = h - WeaponBarHeight + 8f;
+
+            for (int i = 0; i < n; i++)
+            {
+                var box = new Rect(16f + i * (boxW + gap), y, boxW, boxH);
+                bool selected = i == Ninja.weaponIndex;
+                bool broken = Ninja.IsBroken(i);
+
+                if (selected) DrawRect(new Rect(box.x - 3f, box.y - 3f, box.width + 6f, box.height + 6f), new Color(1f, 0.85f, 0.3f));
+                DrawRect(box, broken ? new Color(0.25f, 0.1f, 0.1f, 0.9f) : new Color(0.15f, 0.15f, 0.2f, 0.9f));
+
+                boxNameStyle.normal.textColor = broken ? new Color(1f, 0.5f, 0.5f) : Ninja.weapons[i].color;
+                GUI.Label(new Rect(box.x, box.y + 6f, box.width, 26f), $"{i + 1}. {Ninja.weapons[i].name}", boxNameStyle);
+                GUI.Label(new Rect(box.x, box.y + 30f, box.width, 20f), broken ? "BROKEN" : "", boxNameStyle);
+
+                // Durability bar.
+                var bar = new Rect(box.x + 8f, box.yMax - 18f, box.width - 16f, 10f);
+                float d = Ninja.Durability01(i);
+                DrawRect(bar, new Color(0f, 0f, 0f, 0.6f));
+                DrawRect(new Rect(bar.x, bar.y, bar.width * d, bar.height), Color.Lerp(new Color(0.9f, 0.25f, 0.2f), new Color(0.3f, 0.9f, 0.4f), d));
+
+                if (GUI.Button(box, GUIContent.none, GUIStyle.none)) Ninja.SelectWeapon(i);
+            }
+        }
 
         void EnsureStyles()
         {
@@ -271,6 +311,8 @@ namespace NiniaPrototype
             bigStyle = new GUIStyle(labelStyle) { fontSize = 44, alignment = TextAnchor.MiddleCenter };
             buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 20, fontStyle = FontStyle.Bold };
             floatStyle = new GUIStyle(labelStyle) { alignment = TextAnchor.MiddleCenter };
+            statusStyle = new GUIStyle(labelStyle) { fontSize = 17, alignment = TextAnchor.UpperLeft };
+            boxNameStyle = new GUIStyle(labelStyle) { fontSize = 16, alignment = TextAnchor.UpperCenter, clipping = TextClipping.Clip };
         }
 
         static void DrawRect(Rect r, Color c)
