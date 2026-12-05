@@ -20,6 +20,10 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
   - Enemies from all sides: slime, skeleton with a shield, fast shark. Spawns speed up over time.
   - Hit feedback: hitstop, screen shake, damage numbers.
 
+### Changed
+- 2026-12-05 — `CLAUDE.md`: added the target architecture for new code (ScriptableObject data, events,
+  game state machine, composition, few singletons, factory + pooling, input separate from actions).
+
 ### Fixed
 - 2026-12-05 — Prototype: swipes that seemed to do nothing.
   - A 90° swipe after a hit used to only throw the last enemy; it now also strikes where you swiped.

@@ -39,6 +39,26 @@ Making combat fun, using the combat prototype, before any work on art, UI, monet
 - Unity is not installed where Claude runs: code can't be compiled or played here. After a change, tell the user
   what to test in the Editor and what Inspector wiring is needed (new fields, references, layers, tags).
 
+## Target architecture (new code; the original game doesn't follow it)
+Don't refactor the original game for its own sake. Apply these as the prototype grows into the real game,
+and when moving parts of the original game (shop, items, saving) over one at a time.
+- **Data in ScriptableObjects:** enemy types, weapons and strike shapes, items, buffs, waves, prices.
+  No balance numbers hardcoded in code. A new enemy or weapon = a new data asset, not new code.
+- **Events, not direct calls:** systems announce what happened (`OnEnemyKilled`, `OnScoreChanged`,
+  `OnGameStateChanged`) through C# events; score, UI, audio, effects listen. Gameplay never references UI.
+- **State machine for game flow:** one `GameState` (e.g. Menu, Playing, Paused, BossFight, GameOver)
+  instead of bool flags. Game modes are separate classes behind one interface, never `sceneName == "..."` checks.
+- **Composition over inheritance:** small components and data-driven effects. One `Pickup` component with an
+  effect asset, not a subclass per pickup or buff.
+- **Few singletons:** only for truly global services (audio, save, scene loading). Everything else gets its
+  references through the Inspector or from whoever creates it. No DI framework.
+- **Factory + pooling:** enemies, projectiles and effects are created by a factory from their data and reused
+  with `UnityEngine.Pool.ObjectPool<T>`, not `Instantiate`/`Destroy` on every spawn.
+- **Input separate from actions:** input code only produces intents (e.g. "strike, direction, heavy");
+  gameplay carries them out. Enables buffering, tutorials, replays and tests.
+- **Assembly definitions** for main code areas once the real game structure exists.
+- **Save system:** one JSON file with a version number, so old saves keep loading after updates.
+
 ## Code style (new code; the original game doesn't follow it yet)
 - `[SerializeField] private` fields with properties for public access. Exception: prototype tuning values.
 - Cache components in `Awake`. No `GetComponent`, `Find*`, LINQ or allocations in `Update`.
