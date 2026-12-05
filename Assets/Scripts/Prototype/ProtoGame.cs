@@ -1,0 +1,312 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace NiniaPrototype
+{
+    /// <summary>
+    /// Combat prototype: builds everything from code, so the scene only needs a camera and this component.
+    /// Create the scene with the menu item Ninia > Create Combat Prototype Scene.
+    /// Every tuning value is a public field: change them in the Inspector during Play mode.
+    /// </summary>
+    public class ProtoGame : MonoBehaviour
+    {
+        public static ProtoGame Instance { get; private set; }
+
+        [Header("Sprites (optional: plain circles are drawn when empty)")]
+        public Sprite ninjaSprite;
+        public Sprite slimeSprite;
+        public Sprite skeletonSprite;
+        public Sprite sharkSprite;
+
+        [Header("Camera")]
+        [Tooltip("The camera zooms out until at least this much is visible left and right of the ninja.")]
+        public float minHalfWidth = 3.5f;
+        public float minOrthoSize = 5f;
+        public Color backgroundColor = new Color(0.12f, 0.12f, 0.16f);
+
+        public ProtoNinja Ninja { get; private set; }
+        public ProtoInput PlayerInput { get; private set; }
+        public ProtoSpawner Spawner { get; private set; }
+        public readonly List<ProtoEnemy> Enemies = new();
+
+        public int Score { get; private set; }
+        public int Kills { get; private set; }
+        public float Elapsed { get; private set; }
+        public bool IsOver { get; private set; }
+
+        public Sprite WhiteSprite { get; private set; }
+        public Sprite CircleSprite { get; private set; }
+        public Material SpriteMaterial { get; private set; }
+
+        public Vector2 ArenaHalfExtents => new Vector2(cam.orthographicSize * cam.aspect, cam.orthographicSize);
+
+        Camera cam;
+        Vector3 camBasePos = new Vector3(0f, 0f, -10f);
+        float shake;
+        bool hitstopActive;
+
+        class FloatingText
+        {
+            public Vector3 world;
+            public string text;
+            public Color color;
+            public float size;
+            public float age;
+        }
+
+        readonly List<FloatingText> floatingTexts = new();
+        const float FloatingTextLife = 0.7f;
+        const float HudHeight = 150f; // in GUI units, see GuiScale
+
+        GUIStyle labelStyle, rightLabelStyle, smallStyle, bigStyle, buttonStyle, floatStyle;
+
+        void Awake()
+        {
+            Instance = this;
+            Application.targetFrameRate = 60;
+            Time.timeScale = 1f;
+
+            SpriteMaterial = new Material(Shader.Find("Sprites/Default"));
+            WhiteSprite = MakeSquareSprite();
+            CircleSprite = MakeCircleSprite(128);
+
+            cam = Camera.main;
+            if (cam == null)
+            {
+                var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
+                cam = camGo.AddComponent<Camera>();
+            }
+            cam.orthographic = true;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = backgroundColor;
+            cam.transform.SetPositionAndRotation(camBasePos, Quaternion.identity);
+            UpdateCameraSize();
+
+            PlayerInput = gameObject.AddComponent<ProtoInput>();
+
+            Ninja = new GameObject("Ninja").AddComponent<ProtoNinja>();
+            Ninja.Init(this);
+            PlayerInput.Swiped += Ninja.OnSwipe;
+
+            Spawner = gameObject.AddComponent<ProtoSpawner>();
+            Spawner.Init(this, DefaultSpawnTable());
+        }
+
+        List<SpawnEntry> DefaultSpawnTable() => new()
+        {
+            new SpawnEntry
+            {
+                unlockAt = 0f, weight = 3f,
+                type = new ProtoEnemyType { name = "Slime", sprite = slimeSprite, fallbackColor = new Color(0.4f, 0.85f, 0.4f),
+                    hp = 20f, speed = 1.1f, radius = 0.45f, contactDamage = 8f, score = 10 },
+            },
+            new SpawnEntry
+            {
+                unlockAt = 15f, weight = 1.5f,
+                type = new ProtoEnemyType { name = "Skeleton (shield)", sprite = skeletonSprite, fallbackColor = new Color(0.85f, 0.85f, 0.75f),
+                    hp = 30f, speed = 0.9f, radius = 0.45f, contactDamage = 12f, shield = true, score = 25 },
+            },
+            new SpawnEntry
+            {
+                unlockAt = 30f, weight = 1.5f,
+                type = new ProtoEnemyType { name = "Shark (fast)", sprite = sharkSprite, fallbackColor = new Color(0.4f, 0.6f, 0.95f),
+                    hp = 12f, speed = 2.0f, radius = 0.4f, contactDamage = 10f, score = 15 },
+            },
+        };
+
+        void Update()
+        {
+            UpdateCameraSize();
+            PlayerInput.IgnoreTopPixels = HudHeight * GuiScale;
+
+            if (!IsOver) Elapsed += Time.deltaTime;
+
+            // Editor shortcuts.
+            for (int i = 0; i < Ninja.weapons.Length && i < 9; i++)
+                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) Ninja.weaponIndex = i;
+            if (IsOver && Input.GetKeyDown(KeyCode.R)) Restart();
+
+            shake = Mathf.MoveTowards(shake, 0f, Time.unscaledDeltaTime * 1.5f);
+            cam.transform.position = camBasePos + (Vector3)(Random.insideUnitCircle * shake);
+
+            for (int i = floatingTexts.Count - 1; i >= 0; i--)
+            {
+                floatingTexts[i].age += Time.unscaledDeltaTime;
+                if (floatingTexts[i].age >= FloatingTextLife) floatingTexts.RemoveAt(i);
+            }
+        }
+
+        void UpdateCameraSize()
+        {
+            cam.orthographicSize = Mathf.Max(minOrthoSize, minHalfWidth / cam.aspect);
+        }
+
+        public void OnEnemyKilled(ProtoEnemy enemy)
+        {
+            Enemies.Remove(enemy);
+            Kills++;
+            Score += enemy.Type.score;
+        }
+
+        public void Shake(float amount) => shake = Mathf.Max(shake, amount);
+
+        public void Hitstop(float seconds)
+        {
+            if (!hitstopActive && !IsOver) StartCoroutine(HitstopRoutine(seconds));
+        }
+
+        IEnumerator HitstopRoutine(float seconds)
+        {
+            hitstopActive = true;
+            Time.timeScale = 0.05f;
+            yield return new WaitForSecondsRealtime(seconds);
+            if (!IsOver) Time.timeScale = 1f;
+            hitstopActive = false;
+        }
+
+        public void FloatText(Vector2 world, string text, Color color, float size)
+        {
+            floatingTexts.Add(new FloatingText { world = world, text = text, color = color, size = size });
+        }
+
+        public void GameOver()
+        {
+            IsOver = true;
+            Time.timeScale = 0f;
+        }
+
+        public void Restart()
+        {
+            foreach (ProtoEnemy e in Enemies.ToArray())
+                if (e != null) Destroy(e.gameObject);
+            Enemies.Clear();
+            floatingTexts.Clear();
+            Score = 0;
+            Kills = 0;
+            Elapsed = 0f;
+            IsOver = false;
+            Time.timeScale = 1f;
+            Ninja.ResetState();
+            Spawner.ResetState();
+        }
+
+        // ---------------------------------------------------------------- HUD
+
+        static float GuiScale => Mathf.Min(Screen.width, Screen.height) / 540f;
+
+        void OnGUI()
+        {
+            EnsureStyles();
+            float s = GuiScale;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));
+            float w = Screen.width / s;
+            float h = Screen.height / s;
+
+            // Floating texts (drawn first so the HUD stays on top).
+            foreach (FloatingText ft in floatingTexts)
+            {
+                float t = ft.age / FloatingTextLife;
+                Vector3 sp = cam.WorldToScreenPoint(ft.world + Vector3.up * (t * 0.6f));
+                var c = ft.color;
+                c.a = 1f - t * t;
+                floatStyle.fontSize = Mathf.RoundToInt(ft.size);
+                var rect = new Rect(sp.x / s - 100f, (Screen.height - sp.y) / s - 20f, 200f, 40f);
+                GUI.color = new Color(0f, 0f, 0f, c.a * 0.8f);
+                GUI.Label(new Rect(rect.x + 2f, rect.y + 2f, rect.width, rect.height), ft.text, floatStyle);
+                GUI.color = c;
+                GUI.Label(rect, ft.text, floatStyle);
+            }
+            GUI.color = Color.white;
+
+            // HP bar.
+            float barW = w * 0.5f - 24f;
+            var hpRect = new Rect(16f, 16f, barW, 28f);
+            DrawRect(hpRect, new Color(0f, 0f, 0f, 0.6f));
+            DrawRect(new Rect(hpRect.x, hpRect.y, hpRect.width * Mathf.Clamp01(Ninja.Hp / Ninja.maxHp), hpRect.height), new Color(0.85f, 0.2f, 0.2f));
+            GUI.Label(new Rect(hpRect.x + 8f, hpRect.y, hpRect.width, hpRect.height), $"HP {Mathf.CeilToInt(Ninja.Hp)}", labelStyle);
+
+            // Score.
+            GUI.Label(new Rect(w - 216f, 16f, 200f, 60f), $"Score {Score}\n{Elapsed:0}s  ·  {Kills} kills", rightLabelStyle);
+
+            // Weapon switch.
+            if (GUI.Button(new Rect(16f, 52f, barW, 44f), $"Weapon: {Ninja.Weapon.name}  >", buttonStyle))
+                Ninja.NextWeapon();
+
+            // Heavy strike status.
+            string heavy = Ninja.HeavyCooldownLeft > 0f
+                ? $"Heavy: {Ninja.HeavyCooldownLeft:0.0}s"
+                : "Heavy: ready";
+            if (Ninja.InRecovery) heavy += "  (recovering)";
+            GUI.Label(new Rect(16f, 102f, w - 32f, 30f), heavy, labelStyle);
+
+            // Help.
+            GUI.Label(new Rect(16f, h - 110f, w - 32f, 100f),
+                "Swipe any direction: strike\n" +
+                "Hold still ~0.3s, then swipe: heavy strike\n" +
+                "Hit, then swipe same way: repeat · opposite: reverse · 90°: throw",
+                smallStyle);
+
+            if (IsOver)
+            {
+                DrawRect(new Rect(0f, 0f, w, h), new Color(0f, 0f, 0f, 0.6f));
+                GUI.Label(new Rect(0f, h * 0.35f, w, 60f), "GAME OVER", bigStyle);
+                GUI.Label(new Rect(0f, h * 0.35f + 60f, w, 40f), $"Score {Score}  ·  {Elapsed:0}s  ·  {Kills} kills", labelStyleCentered);
+                if (GUI.Button(new Rect(w / 2f - 110f, h * 0.35f + 120f, 220f, 56f), "Restart", buttonStyle))
+                    Restart();
+            }
+        }
+
+        GUIStyle labelStyleCentered;
+
+        void EnsureStyles()
+        {
+            if (labelStyle != null) return;
+            labelStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            labelStyle.normal.textColor = Color.white;
+            labelStyleCentered = new GUIStyle(labelStyle) { alignment = TextAnchor.MiddleCenter };
+            rightLabelStyle = new GUIStyle(labelStyle) { alignment = TextAnchor.UpperRight };
+            smallStyle = new GUIStyle(labelStyle) { fontSize = 15, fontStyle = FontStyle.Normal, alignment = TextAnchor.LowerLeft, wordWrap = true };
+            smallStyle.normal.textColor = new Color(1f, 1f, 1f, 0.6f);
+            bigStyle = new GUIStyle(labelStyle) { fontSize = 44, alignment = TextAnchor.MiddleCenter };
+            buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 20, fontStyle = FontStyle.Bold };
+            floatStyle = new GUIStyle(labelStyle) { alignment = TextAnchor.MiddleCenter };
+        }
+
+        static void DrawRect(Rect r, Color c)
+        {
+            Color old = GUI.color;
+            GUI.color = c;
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+
+        // ---------------------------------------------------------------- generated sprites
+
+        static Sprite MakeSquareSprite()
+        {
+            var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            var px = new Color32[16];
+            for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, 255);
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f); // 1x1 world units
+        }
+
+        static Sprite MakeCircleSprite(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[size * size];
+            float r = size / 2f;
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(r, r));
+                px[y * size + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(r - d) * 255f));
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size); // 1 world unit across
+        }
+    }
+}

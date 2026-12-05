@@ -1,0 +1,265 @@
+using System;
+using System.Collections;
+using UnityEngine;
+
+namespace NiniaPrototype
+{
+    [Serializable]
+    public class ProtoEnemyType
+    {
+        public string name = "Slime";
+        public Sprite sprite;
+        [Tooltip("Used when there is no sprite.")]
+        public Color fallbackColor = Color.green;
+        public float hp = 20f;
+        public float speed = 1f;
+        public float radius = 0.45f;
+        public float contactDamage = 8f;
+        public float attackInterval = 1f;
+        [Tooltip("Blocks normal strikes. Heavy strikes break it; thrown enemies go around it.")]
+        public bool shield;
+        public int score = 10;
+        public float spriteSize = 1.1f;
+    }
+
+    /// <summary>Walks straight at the ninja from any angle and hits it on contact.</summary>
+    public class ProtoEnemy : MonoBehaviour
+    {
+        const float KnockDecel = 10f;
+
+        public ProtoEnemyType Type { get; private set; }
+        public float Hp { get; private set; }
+        public bool IsDead { get; private set; }
+        public bool IsSwinging { get; private set; }
+        public bool HasShield { get; private set; }
+        public float Radius => Type.radius;
+
+        ProtoGame game;
+        SpriteRenderer body, shieldRenderer, hpFill;
+        Transform hpFillTransform;
+        Vector2 knockVelocity;
+        float stunUntil;
+        float nextAttackAt;
+        bool inContact;
+        float flash;
+        Color flashColor = Color.white;
+
+        public void Init(ProtoGame g, ProtoEnemyType type, Vector2 position)
+        {
+            game = g;
+            Type = type;
+            Hp = type.hp;
+            HasShield = type.shield;
+            transform.position = position;
+
+            body = CreateSprite("Body", type.sprite != null ? type.sprite : g.CircleSprite, 10);
+            float size = Mathf.Max(body.sprite.bounds.size.x, body.sprite.bounds.size.y);
+            body.transform.localScale = Vector3.one * (type.spriteSize / size);
+
+            shieldRenderer = CreateSprite("Shield", g.CircleSprite, 9);
+            shieldRenderer.color = new Color(0.4f, 0.7f, 1f, 0.45f);
+            shieldRenderer.transform.localScale = Vector3.one * (type.radius * 2.8f);
+            shieldRenderer.enabled = HasShield;
+
+            float barY = type.spriteSize * 0.5f + 0.2f;
+            SpriteRenderer hpBack = CreateSprite("HpBack", g.WhiteSprite, 12);
+            hpBack.color = new Color(0f, 0f, 0f, 0.6f);
+            hpBack.transform.localPosition = new Vector3(0f, barY, 0f);
+            hpBack.transform.localScale = new Vector3(0.8f, 0.1f, 1f);
+
+            hpFill = CreateSprite("HpFill", g.WhiteSprite, 13);
+            hpFill.color = new Color(0.9f, 0.25f, 0.25f);
+            hpFillTransform = hpFill.transform;
+            hpFillTransform.localPosition = new Vector3(0f, barY, 0f);
+            hpFillTransform.localScale = new Vector3(0.8f, 0.1f, 1f);
+
+            UpdateVisuals();
+        }
+
+        SpriteRenderer CreateSprite(string objectName, Sprite sprite, int order)
+        {
+            var go = new GameObject(objectName);
+            go.transform.SetParent(transform, false);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.sortingOrder = order;
+            return sr;
+        }
+
+        void Update()
+        {
+            if (!IsDead && !IsSwinging && !game.IsOver) Move();
+            UpdateVisuals();
+        }
+
+        void Move()
+        {
+            float dt = Time.deltaTime;
+            Vector2 pos = transform.position;
+            Vector2 ninjaPos = game.Ninja.transform.position;
+
+            pos += knockVelocity * dt;
+            knockVelocity = Vector2.MoveTowards(knockVelocity, Vector2.zero, KnockDecel * dt);
+
+            Vector2 toNinja = ninjaPos - pos;
+            float dist = toNinja.magnitude;
+            float contact = Radius + game.Ninja.radius;
+
+            if (Time.time >= stunUntil && knockVelocity.sqrMagnitude < 0.01f)
+            {
+                if (dist > contact + 0.01f)
+                {
+                    inContact = false;
+                    pos += toNinja / dist * Mathf.Min(Type.speed * dt, dist - contact);
+                }
+                else
+                {
+                    if (!inContact)
+                    {
+                        inContact = true;
+                        nextAttackAt = Time.time + 0.4f; // short wind-up gives the player a chance
+                    }
+                    if (Time.time >= nextAttackAt)
+                    {
+                        nextAttackAt = Time.time + Type.attackInterval;
+                        game.Ninja.TakeContactDamage(Type.contactDamage);
+                    }
+                }
+            }
+            else
+            {
+                inContact = false;
+            }
+
+            // Keep enemies from stacking on top of each other.
+            foreach (ProtoEnemy other in game.Enemies)
+            {
+                if (other == this || other.IsDead || other.IsSwinging) continue;
+                Vector2 diff = pos - (Vector2)other.transform.position;
+                float minDist = Radius + other.Radius;
+                float d = diff.magnitude;
+                if (d > 0.0001f && d < minDist) pos += diff / d * (minDist - d) * 0.5f;
+            }
+
+            transform.position = pos;
+        }
+
+        void UpdateVisuals()
+        {
+            float ninjaX = game.Ninja != null ? game.Ninja.transform.position.x : 0f;
+            body.flipX = transform.position.x > ninjaX; // creature sprites face right
+            flash = Mathf.MoveTowards(flash, 0f, Time.unscaledDeltaTime * 6f);
+            Color baseColor = Type.sprite != null ? Color.white : Type.fallbackColor;
+            if (Time.time < stunUntil) baseColor *= new Color(0.75f, 0.75f, 1f);
+            body.color = Color.Lerp(baseColor, flashColor, flash);
+
+            float fill = Mathf.Clamp01(Hp / Type.hp);
+            hpFillTransform.localScale = new Vector3(0.8f * fill, 0.1f, 1f);
+            hpFillTransform.localPosition = new Vector3(-0.4f * (1f - fill), hpFillTransform.localPosition.y, 0f);
+        }
+
+        /// <summary>Returns true if the hit killed the enemy.</summary>
+        public bool TakeHit(float damage, Vector2 direction, float knockDistance, float stun, bool breaksShield, bool fromThrow)
+        {
+            if (IsDead) return false;
+            Vector2 pos = transform.position;
+
+            if (HasShield && !breaksShield && !fromThrow)
+            {
+                AddKnock(direction, knockDistance * 0.5f);
+                Flash(new Color(0.5f, 0.8f, 1f));
+                game.FloatText(pos + Vector2.up * 0.6f, "BLOCK", new Color(0.6f, 0.8f, 1f), 20f);
+                return false;
+            }
+
+            if (HasShield && breaksShield)
+            {
+                HasShield = false;
+                shieldRenderer.enabled = false;
+                game.FloatText(pos + Vector2.up * 0.9f, "SHIELD BREAK", new Color(0.6f, 0.8f, 1f), 22f);
+            }
+
+            Hp -= damage;
+            AddKnock(direction, knockDistance);
+            stunUntil = Mathf.Max(stunUntil, Time.time + stun);
+            Flash(Color.white);
+            game.FloatText(pos + Vector2.up * 0.4f, damage.ToString("0"), Color.white, 20f);
+
+            if (Hp <= 0f)
+            {
+                Die();
+                return true;
+            }
+            return false;
+        }
+
+        void AddKnock(Vector2 direction, float distance)
+        {
+            if (distance <= 0f) return;
+            // Speed that covers 'distance' while slowing down at KnockDecel.
+            knockVelocity += direction.normalized * Mathf.Sqrt(2f * KnockDecel * distance);
+        }
+
+        void Flash(Color c)
+        {
+            flashColor = c;
+            flash = 1f;
+        }
+
+        void Die()
+        {
+            IsDead = true;
+            game.OnEnemyKilled(this);
+            Destroy(gameObject);
+        }
+
+        void OnDestroy()
+        {
+            if (game != null) game.Enemies.Remove(this);
+        }
+
+        /// <summary>Swing around 'center' by 'degrees', hitting every enemy on the way.</summary>
+        public void Swing(Vector2 center, float degrees, float damage, float duration)
+        {
+            StartCoroutine(SwingRoutine(center, degrees, damage, duration));
+        }
+
+        IEnumerator SwingRoutine(Vector2 center, float degrees, float damage, float duration)
+        {
+            IsSwinging = true;
+            knockVelocity = Vector2.zero;
+            var alreadyHit = new System.Collections.Generic.HashSet<ProtoEnemy>();
+
+            Vector2 offset = (Vector2)transform.position - center;
+            float r = Mathf.Max(offset.magnitude, Radius + game.Ninja.radius + 0.3f);
+            Vector2 start = offset.sqrMagnitude > 0.0001f ? offset.normalized * r : Vector2.up * r;
+
+            float t = 0f;
+            while (t < duration)
+            {
+                t += Time.deltaTime;
+                float k = Mathf.Clamp01(t / duration);
+                k = 1f - (1f - k) * (1f - k); // ease out
+                Vector2 p = center + (Vector2)(Quaternion.Euler(0f, 0f, degrees * k) * start);
+                transform.position = p;
+
+                foreach (ProtoEnemy other in game.Enemies.ToArray())
+                {
+                    if (other == this || other.IsDead || alreadyHit.Contains(other)) continue;
+                    Vector2 diff = (Vector2)other.transform.position - p;
+                    if (diff.magnitude < Radius + other.Radius + 0.15f)
+                    {
+                        alreadyHit.Add(other);
+                        other.TakeHit(damage, diff, 1.5f, 0.5f, false, true);
+                        game.Shake(0.08f);
+                    }
+                }
+                yield return null;
+            }
+
+            IsSwinging = false;
+            Vector2 outward = ((Vector2)transform.position - center).normalized;
+            TakeHit(damage * 0.5f, outward, 1f, 0.6f, false, true);
+        }
+    }
+}
