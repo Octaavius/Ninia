@@ -8,6 +8,8 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
 ## [Unreleased]
 
 ### Added
+- 2026-12-05 — `CLAUDE.md` with project overview, rules and known issues, and a `pre-commit` skill
+  (`.claude/skills/pre-commit/`) with the checklist to run before every commit.
 - 2026-12-05 — Combat prototype in `Assets/Scripts/Prototype/`, separate from the original game.
   Create its scene with the menu **Ninia → Create Combat Prototype Scene**.
   - Strikes in any direction, hitting a wedge-shaped area, with aim assist.
