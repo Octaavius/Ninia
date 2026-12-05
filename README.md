@@ -13,6 +13,12 @@ in "Pillows" you can earn money for destroying pillows, coins and other projecti
 ### Menu
 Navigation is made by swipes or you can press the buttons at the bottom of the screen. So far there are skins in the left panel, you can add money using "Add money" button to try to unlock them, buffs in the right panel and equipment when you click on ninja itself in menu. Equipment can be previewed only if stickman skin is equipped.
 
+## Development history
+- **June 2024 – January 2025:** first version (described above). Kept unchanged on the branch
+  `archive/original-2024-2025` and tagged `v0.1-original`.
+- **December 2026 –** development restarted. Work begins with a new combat prototype
+  (any-direction strikes, weapon shapes, heavy strike). See [CHANGELOG.md](CHANGELOG.md) for all changes.
+
 ## Installation on Android device.
 1. Download .apk file on your android device.
 2. Allow your device to install applications from untrusted sources (for some devices).
