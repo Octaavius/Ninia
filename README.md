@@ -1,5 +1,11 @@
 # Ninia
 
+> **Archived version.** This branch keeps the game as it was when the first round of
+> development stopped: work ran from June 2024 to January 2025 (last commit 24 January 2025).
+> Development started again in December 2026 on `main`; see `CHANGELOG.md` there for what has
+> changed since. This branch is kept for history only and is not updated.
+> The same snapshot is tagged `v0.1-original`.
+
 ## Description
 
 Ninia is an arcade game about a stickman ninja who defends himself against pillows and modes. Available 2 game mode called *"Monsters"* and *"Pillows"*. Mode can be changed by tapping on mode label in main menu. Main game mechanic is swipes, using them you can hit ninja's oponents in four directions (right, left, up and down). Above health bar is located ultimate's bar, when it is full, ultimate power can be activated using double tap. Volume level can be changed in settings.
