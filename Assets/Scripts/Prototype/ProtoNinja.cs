@@ -7,8 +7,9 @@ namespace NiniaPrototype
     /// The player. Strikes in any direction, with a wedge-shaped hit area that depends on the weapon.
     /// The real hit area is a little bigger than the drawn one (hitArcPadding, hitRangePadding); no auto-aim.
     /// Hit enemies are pushed mostly along the strike direction, so enemies at the sides group up in the middle.
-    /// Normal strikes have no cooldown. Weapons have durability instead: each enemy hit uses some, a broken
-    /// weapon does little damage, and weapons repair while not held, so switching weapons pays off.
+    /// Normal strikes have no cooldown. Weapons work like guns instead: each swing uses one of the weapon's
+    /// hits (heavy: heavyHitCost). Empty -> it reloads for its reloadTime and can't strike meanwhile.
+    /// Switching is instant and weapons not held reload in the background, so switching beats waiting.
     /// Heavy strike: hold, then swipe. Hits everything in the area (ignores the weapon's target limit),
     /// more damage, knockback, stun and shield breaking. It has a cooldown (charging only starts once it is
     /// over) and a short pause afterwards with no normal strikes.
@@ -33,12 +34,8 @@ namespace NiniaPrototype
         [Header("Weapons (boxes at the bottom or keys 1-4 to switch)")]
         public StrikeShape[] weapons = StrikeShape.Defaults();
         public int weaponIndex;
-        [Tooltip("Fraction of max durability a weapon gets back per second while not held.")]
-        public float repairPerSecond = 0.08f;
-        [Tooltip("Damage multiplier of a broken weapon.")]
-        public float brokenDamageMult = 0.4f;
-        [Tooltip("Durability a heavy strike uses per enemy hit (a normal strike uses 1).")]
-        public float heavyDurabilityCost = 2f;
+        [Tooltip("Hits a heavy strike uses (a normal strike uses 1).")]
+        [Min(1)] public int heavyHitCost = 2;
 
         [Header("Strike")]
         [Tooltip("The real hit area is this many degrees wider on each side than the drawn one.")]
@@ -86,8 +83,10 @@ namespace NiniaPrototype
         public float HeavyCooldownLeft => Mathf.Max(0f, heavyReadyAt - Time.time);
         public float ThrowCooldownLeft => Mathf.Max(0f, throwReadyAt - Time.time);
         public bool InRecovery => Time.time < recoveryUntil;
-        public bool IsBroken(int i) => durability[i] <= 0f;
-        public float Durability01(int i) => durability[i] / weapons[i].maxDurability;
+        public bool IsReloading(int i) => hitsLeft[i] <= 0;
+        public int HitsLeft(int i) => hitsLeft[i];
+        public float Hits01(int i) => (float)hitsLeft[i] / weapons[i].maxHits;
+        public float Reload01(int i) => weapons[i].reloadTime <= 0f ? 1f : Mathf.Clamp01(reloadTimer[i] / weapons[i].reloadTime);
 
         /// <summary>
         /// The enemy that bending the current swipe would throw, or null: the strike must have come from the
@@ -121,7 +120,8 @@ namespace NiniaPrototype
         int lastStrikeTouchId;
         int chainTouchId;      // touch the chained strikes below were counted for
         int chainedStrikes;
-        float[] durability;
+        int[] hitsLeft;
+        float[] reloadTimer;
 
         const int RingSegments = 48;
 
@@ -175,8 +175,9 @@ namespace NiniaPrototype
             lastPrimary = null;
             repeatSteps = 0;
             hasBufferedSwipe = false;
-            durability = new float[weapons.Length];
-            for (int i = 0; i < weapons.Length; i++) durability[i] = weapons[i].maxDurability;
+            hitsLeft = new int[weapons.Length];
+            reloadTimer = new float[weapons.Length];
+            for (int i = 0; i < weapons.Length; i++) hitsLeft[i] = weapons[i].maxHits;
         }
 
         public void SelectWeapon(int index)
@@ -192,13 +193,35 @@ namespace NiniaPrototype
                 swipeTouchId = bufferedTouchId;
                 NormalStrike(bufferedDir);
             }
-            for (int i = 0; i < weapons.Length; i++)
-                if (i != weaponIndex)
-                    durability[i] = Mathf.Min(weapons[i].maxDurability, durability[i] + weapons[i].maxDurability * repairPerSecond * Time.deltaTime);
+            UpdateReloads();
             UpdateChargeRing();
             UpdateThrowMarker();
             hurtFlash = Mathf.MoveTowards(hurtFlash, 0f, Time.deltaTime * 4f);
             body.color = Color.Lerp(game.ninjaSprite != null ? Color.white : new Color(0.9f, 0.9f, 0.9f), Color.red, hurtFlash);
+        }
+
+        /// <summary>
+        /// An empty weapon reloads, even while held. A weapon that isn't full reloads while not held;
+        /// its progress pauses (isn't lost) while it is held with hits left.
+        /// </summary>
+        void UpdateReloads()
+        {
+            for (int i = 0; i < weapons.Length; i++)
+            {
+                if (hitsLeft[i] >= weapons[i].maxHits) continue;
+                if (i == weaponIndex && hitsLeft[i] > 0) continue;
+                reloadTimer[i] += Time.deltaTime;
+                if (reloadTimer[i] < weapons[i].reloadTime) continue;
+                hitsLeft[i] = weapons[i].maxHits;
+                reloadTimer[i] = 0f;
+            }
+        }
+
+        /// <summary>Empties the weapon so it starts reloading right away (tap its box again, or its key).</summary>
+        public void Reload(int i)
+        {
+            if (i < 0 || i >= weapons.Length || hitsLeft[i] >= weapons[i].maxHits) return;
+            hitsLeft[i] = 0;
         }
 
         void UpdateChargeRing()
@@ -311,13 +334,19 @@ namespace NiniaPrototype
             float range = w.range * (heavy ? heavyRangeMult : 1f);
             Vector2 origin = transform.position;
 
+            if (IsReloading(weaponIndex))
+            {
+                // Empty: a faint grey slash, nothing else (a heavy strike keeps its charge for later).
+                ProtoFx.Wedge(origin, dir, w.arcDegrees, w.range * 0.6f, new Color(0.5f, 0.5f, 0.5f), 0.12f);
+                return;
+            }
+
             int maxTargets = heavy ? 0 : w.maxTargets; // heavy strikes hit everything in the area
             float hitArc = w.arcDegrees >= 360f ? 360f : w.arcDegrees + 2f * hitArcPadding;
             List<ProtoEnemy> hits = FindTargets(origin, dir, hitArc, range + hitRangePadding, maxTargets);
 
-            bool broken = IsBroken(weaponIndex);
-            float damage = w.damage * mult * (heavy ? heavyDamageMult : 1f) * (broken ? brokenDamageMult : 1f);
-            float knockback = broken ? 0f : heavy ? heavyKnockback : normalKnockback; // a broken weapon can't push enemies away
+            float damage = w.damage * mult * (heavy ? heavyDamageMult : 1f);
+            float knockback = heavy ? heavyKnockback : normalKnockback;
             float stun = heavy ? heavyStun : 0f;
 
             ProtoEnemy primary = null;
@@ -330,18 +359,13 @@ namespace NiniaPrototype
                 if (primary == null && !e.IsDead) primary = e;
             }
 
-            Color wedgeColor = broken ? new Color(0.55f, 0.55f, 0.55f) : heavy ? new Color(1f, 0.55f, 0.1f) : w.color;
+            Color wedgeColor = heavy ? new Color(1f, 0.55f, 0.1f) : w.color;
             ProtoFx.Wedge(origin, dir, w.arcDegrees, range, wedgeColor, heavy ? 0.3f : 0.15f);
 
-            if (!broken && hits.Count > 0)
-            {
-                durability[weaponIndex] = Mathf.Max(0f, durability[weaponIndex] - hits.Count * (heavy ? heavyDurabilityCost : 1f));
-                if (IsBroken(weaponIndex))
-                {
-                    game.FloatText(origin + Vector2.up * 1.2f, $"{w.name} BROKEN!", new Color(1f, 0.4f, 0.4f), 26f);
-                    game.Shake(0.1f);
-                }
-            }
+            // Every swing uses up hits, whether it hits something or not.
+            hitsLeft[weaponIndex] = Mathf.Max(0, hitsLeft[weaponIndex] - (heavy ? heavyHitCost : 1));
+            if (hitsLeft[weaponIndex] == 0)
+                game.FloatText(origin + Vector2.up * 1.2f, $"{w.name}: RELOAD", new Color(0.6f, 0.8f, 1f), 24f);
 
             nextStrikeAt = Time.time + w.cooldown;
 

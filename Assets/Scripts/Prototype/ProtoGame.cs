@@ -128,7 +128,7 @@ namespace NiniaPrototype
 
             // Editor shortcuts.
             for (int i = 0; i < Ninja.weapons.Length && i < 9; i++)
-                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) Ninja.SelectWeapon(i);
+                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) SelectOrReload(i);
             if (IsOver && Input.GetKeyDown(KeyCode.R)) Restart();
 
             shake = Mathf.MoveTowards(shake, 0f, Time.unscaledDeltaTime * 1.5f);
@@ -251,7 +251,8 @@ namespace NiniaPrototype
                 "Hold still ~0.3s, then swipe: heavy strike\n" +
                 "Hit, then bend the swipe 90° without lifting: throw (cyan ring)\n" +
                 "Next swipe same way: repeat · opposite: reverse\n" +
-                "Weapons wear out with every hit and repair while not held",
+                "Each swing uses a hit; empty weapons reload. Switch is instant, tap the held one to reload" +
+                (Application.isMobilePlatform ? "" : " · PC: right-click = tap"),
                 smallStyle);
 
             DrawWeaponBoxes(w, h);
@@ -280,23 +281,36 @@ namespace NiniaPrototype
             {
                 var box = new Rect(16f + i * (boxW + gap), y, boxW, boxH);
                 bool selected = i == Ninja.weaponIndex;
-                bool broken = Ninja.IsBroken(i);
+                bool reloading = Ninja.IsReloading(i);
 
                 if (selected) DrawRect(new Rect(box.x - 3f, box.y - 3f, box.width + 6f, box.height + 6f), new Color(1f, 0.85f, 0.3f));
-                DrawRect(box, broken ? new Color(0.25f, 0.1f, 0.1f, 0.9f) : new Color(0.15f, 0.15f, 0.2f, 0.9f));
+                DrawRect(box, reloading ? new Color(0.1f, 0.12f, 0.25f, 0.9f) : new Color(0.15f, 0.15f, 0.2f, 0.9f));
 
-                boxNameStyle.normal.textColor = broken ? new Color(1f, 0.5f, 0.5f) : Ninja.weapons[i].color;
+                boxNameStyle.normal.textColor = reloading ? new Color(0.6f, 0.75f, 1f) : Ninja.weapons[i].color;
                 GUI.Label(new Rect(box.x, box.y + 6f, box.width, 26f), $"{i + 1}. {Ninja.weapons[i].name}", boxNameStyle);
-                GUI.Label(new Rect(box.x, box.y + 30f, box.width, 20f), broken ? "BROKEN" : "", boxNameStyle);
+                GUI.Label(new Rect(box.x, box.y + 30f, box.width, 20f),
+                    reloading ? "RELOADING" : $"{Ninja.HitsLeft(i)}/{Ninja.weapons[i].maxHits}", boxNameStyle);
 
-                // Durability bar.
+                // Hits left, or reload progress while empty.
                 var bar = new Rect(box.x + 8f, box.yMax - 18f, box.width - 16f, 10f);
-                float d = Ninja.Durability01(i);
                 DrawRect(bar, new Color(0f, 0f, 0f, 0.6f));
-                DrawRect(new Rect(bar.x, bar.y, bar.width * d, bar.height), Color.Lerp(new Color(0.9f, 0.25f, 0.2f), new Color(0.3f, 0.9f, 0.4f), d));
+                if (reloading)
+                    DrawRect(new Rect(bar.x, bar.y, bar.width * Ninja.Reload01(i), bar.height), new Color(0.4f, 0.6f, 1f));
+                else
+                {
+                    float d = Ninja.Hits01(i);
+                    DrawRect(new Rect(bar.x, bar.y, bar.width * d, bar.height), Color.Lerp(new Color(0.9f, 0.25f, 0.2f), new Color(0.3f, 0.9f, 0.4f), d));
+                }
 
-                if (GUI.Button(box, GUIContent.none, GUIStyle.none)) Ninja.SelectWeapon(i);
+                if (GUI.Button(box, GUIContent.none, GUIStyle.none)) SelectOrReload(i);
             }
+        }
+
+        /// <summary>Picks a weapon; picking the one already held reloads it.</summary>
+        void SelectOrReload(int i)
+        {
+            if (i == Ninja.weaponIndex) Ninja.Reload(i);
+            else Ninja.SelectWeapon(i);
         }
 
         void EnsureStyles()

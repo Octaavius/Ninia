@@ -8,6 +8,8 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
 ## [Unreleased]
 
 ### Added
+- 2026-12-06 — Prototype: on PC, right-click is always a tap strike (Editor and desktop builds only),
+  since a left click easily drifts into a swipe.
 - 2026-12-05 — Prototype: weapon boxes and durability. Four boxes at the bottom of the screen switch weapons
   (keys 1–4 still work). Each enemy hit uses durability (a heavy strike uses 2 per enemy); a broken weapon
   does 40% damage with a grey slash and no knockback (added 2026-12-06), so it can't keep enemies away. Weapons repair while not held (full in about 12 s), so switching
@@ -28,6 +30,10 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
   - Hit feedback: hitstop, screen shake, damage numbers.
 
 ### Changed
+- 2026-12-06 — Prototype: weapon durability replaced by gun-style reloading. Each swing uses one hit, hit or
+  miss (a heavy strike uses 2). An empty weapon reloads and can't strike meanwhile; weapons not held reload
+  in the background, so switching beats waiting. Tapping the held weapon's box (or its key) reloads it early.
+  Sword 20 hits / 1.2 s, Sweep 24 / 2.0 s, Spear 12 / 0.8 s, Whirlwind 12 / 1.6 s.
 - 2026-12-05 — Prototype, from play-testing feedback:
   - Normal strikes have no cooldown any more; weapon durability limits spamming instead. The only pause left
     is 0.3 s after a heavy strike (its drawback), and swipes during it run as soon as it ends.

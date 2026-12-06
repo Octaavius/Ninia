@@ -12,6 +12,7 @@ namespace NiniaPrototype
     ///                                                    Can repeat, so zigzags chain strikes.
     ///  - quick tap (released without moving)          -> Tapped, with the tap's screen position
     ///  - short flick that never reached swipe length  -> Swiped on release
+    ///  - right mouse button (Editor/PC only)          -> Tapped, even when tapToStrike is off
     /// </summary>
     public class ProtoInput : MonoBehaviour
     {
@@ -72,6 +73,14 @@ namespace NiniaPrototype
 
         void Update()
         {
+#if UNITY_EDITOR || UNITY_STANDALONE
+            // Testing on PC: a left click easily drifts into a swipe, so right-click is always a tap.
+            if (Input.touchCount == 0 && Input.GetMouseButtonDown(1))
+            {
+                Vector2 p = Input.mousePosition;
+                if (p.y <= Screen.height - IgnoreTopPixels && p.y >= IgnoreBottomPixels) Tapped?.Invoke(p);
+            }
+#endif
             switch (ReadPointer(out Vector2 pos))
             {
                 case Phase.Began:
