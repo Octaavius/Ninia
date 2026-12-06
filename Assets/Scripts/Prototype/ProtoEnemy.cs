@@ -29,6 +29,7 @@ namespace NiniaPrototype
 
         public ProtoEnemyType Type { get; private set; }
         public float Hp { get; private set; }
+        public float MaxHp { get; private set; }
         public bool IsDead { get; private set; }
         public bool IsSwinging { get; private set; }
         public bool HasShield { get; private set; }
@@ -44,11 +45,12 @@ namespace NiniaPrototype
         float flash;
         Color flashColor = Color.white;
 
-        public void Init(ProtoGame g, ProtoEnemyType type, Vector2 position)
+        public void Init(ProtoGame g, ProtoEnemyType type, Vector2 position, float hpMultiplier = 1f)
         {
             game = g;
             Type = type;
-            Hp = type.hp;
+            MaxHp = type.hp * hpMultiplier;
+            Hp = MaxHp;
             HasShield = type.shield;
             transform.position = position;
 
@@ -88,7 +90,7 @@ namespace NiniaPrototype
 
         void Update()
         {
-            if (!IsDead && !IsSwinging && !game.IsOver) Move();
+            if (!IsDead && !IsSwinging && game.IsFighting) Move();
             UpdateVisuals();
         }
 
@@ -153,7 +155,7 @@ namespace NiniaPrototype
             if (Time.time < stunUntil) baseColor *= new Color(0.75f, 0.75f, 1f);
             body.color = Color.Lerp(baseColor, flashColor, flash);
 
-            float fill = Mathf.Clamp01(Hp / Type.hp);
+            float fill = Mathf.Clamp01(Hp / MaxHp);
             hpFillTransform.localScale = new Vector3(0.8f * fill, 0.1f, 1f);
             hpFillTransform.localPosition = new Vector3(-0.4f * (1f - fill), hpFillTransform.localPosition.y, 0f);
         }

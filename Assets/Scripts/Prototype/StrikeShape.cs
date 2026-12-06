@@ -28,10 +28,10 @@ namespace NiniaPrototype
         // Trade-offs: Spear has few hits but reloads fast; Sweep has many hits but reloads slowly.
         public static StrikeShape[] Defaults() => new[]
         {
-            new StrikeShape { name = "Sword",     arcDegrees = 60f,  range = 2.6f, maxTargets = 2, damage = 10f, maxHits = 20, reloadTime = 1.2f, color = new Color(1f, 1f, 1f) },
-            new StrikeShape { name = "Sweep",     arcDegrees = 160f, range = 2.0f, maxTargets = 0, damage = 7f,  maxHits = 24, reloadTime = 2.0f, color = new Color(0.6f, 0.9f, 1f) },
-            new StrikeShape { name = "Spear",     arcDegrees = 16f,  range = 4.5f, maxTargets = 0, damage = 12f, maxHits = 12, reloadTime = 0.8f, color = new Color(0.8f, 1f, 0.6f) },
-            new StrikeShape { name = "Whirlwind", arcDegrees = 360f, range = 1.8f, maxTargets = 0, damage = 6f,  maxHits = 12, reloadTime = 1.6f, color = new Color(1f, 0.7f, 1f) },
+            new StrikeShape { name = "Sword",     arcDegrees = 60f,  range = 2.6f, maxTargets = 2, damage = 10f, maxHits = 14, reloadTime = 1.5f, color = new Color(1f, 1f, 1f) },
+            new StrikeShape { name = "Sweep",     arcDegrees = 160f, range = 2.0f, maxTargets = 0, damage = 7f,  maxHits = 16, reloadTime = 2.2f, color = new Color(0.6f, 0.9f, 1f) },
+            new StrikeShape { name = "Spear",     arcDegrees = 16f,  range = 4.5f, maxTargets = 0, damage = 12f, maxHits = 8,  reloadTime = 1.0f, color = new Color(0.8f, 1f, 0.6f) },
+            new StrikeShape { name = "Whirlwind", arcDegrees = 360f, range = 1.8f, maxTargets = 0, damage = 6f,  maxHits = 8,  reloadTime = 2.0f, color = new Color(1f, 0.7f, 1f) },
         };
     }
 }

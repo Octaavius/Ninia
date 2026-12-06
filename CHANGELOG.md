@@ -8,6 +8,13 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
 ## [Unreleased]
 
 ### Added
+- 2026-12-06 — Prototype: a faint ring around the ninja shows the current weapon's reach.
+- 2026-12-06 — Prototype: waves and buffs (roguelike core). The run is now a series of waves instead of
+  endless spawning: each wave has more enemies (8, then +4 per wave), spawns faster, and enemies get +10% HP
+  per wave. Skeletons join from wave 2, sharks from wave 3. After each cleared wave the game pauses and
+  offers 3 random buffs out of 11 (damage, range, width, hits, reload speed, heavy cooldown, throw, knockback,
+  max HP, heal, heal per kill); buffs stack for the rest of the run. The HUD shows the wave and enemies left;
+  the help text only shows in wave 1.
 - 2026-12-06 — Prototype: on PC, right-click is always a tap strike (Editor and desktop builds only),
   since a left click easily drifts into a swipe.
 - 2026-12-05 — Prototype: weapon boxes and durability. Four boxes at the bottom of the screen switch weapons
@@ -30,6 +37,12 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
   - Hit feedback: hitstop, screen shake, damage numbers.
 
 ### Changed
+- 2026-12-06 — Prototype: the heavy strike fires on release. Hold still to charge, drag to aim (an orange
+  preview shows exactly where it will hit), release to strike; drag back to the start point and release to cancel.
+- 2026-12-06 — Prototype: harder, from play-testing ("too easy"): enemies have about 50% more HP, are faster
+  and hit harder; waves start at 10 enemies, +5 per wave, spawn faster, +15% enemy HP per wave; weapons have
+  fewer hits and reload slower (Sword 14 / 1.5 s, Sweep 16 / 2.2 s, Spear 8 / 1.0 s, Whirlwind 8 / 2.0 s);
+  every buff is weaker.
 - 2026-12-06 — Prototype: weapon durability replaced by gun-style reloading. Each swing uses one hit, hit or
   miss (a heavy strike uses 2). An empty weapon reloads and can't strike meanwhile; weapons not held reload
   in the background, so switching beats waiting. Tapping the held weapon's box (or its key) reloads it early.

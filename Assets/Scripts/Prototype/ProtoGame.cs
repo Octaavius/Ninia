@@ -8,6 +8,8 @@ namespace NiniaPrototype
     /// Combat prototype: builds everything from code, so the scene only needs a camera and this component.
     /// Create the scene with the menu item Ninia > Create Combat Prototype Scene.
     /// Every tuning value is a public field: change them in the Inspector during Play mode.
+    /// A run is a series of waves (roguelike): after each cleared wave the game pauses and offers
+    /// a choice of buffs (ProtoBuffs.cs), then the next, bigger wave starts.
     /// </summary>
     public class ProtoGame : MonoBehaviour
     {
@@ -25,6 +27,15 @@ namespace NiniaPrototype
         public float minOrthoSize = 5f;
         public Color backgroundColor = new Color(0.12f, 0.12f, 0.16f);
 
+        [Header("Waves (sizes and speed are on the spawner)")]
+        [Tooltip("Buffs offered after each cleared wave.")]
+        public int buffChoices = 3;
+        [Tooltip("Seconds between picking a buff and the first enemy of the next wave.")]
+        public float waveStartDelay = 1.5f;
+
+        /// <summary>Fighting a wave, choosing a buff after one (game paused), or dead.</summary>
+        public enum RunState { Fighting, ChoosingBuff, GameOver }
+
         public ProtoNinja Ninja { get; private set; }
         public ProtoInput PlayerInput { get; private set; }
         public ProtoSpawner Spawner { get; private set; }
@@ -33,7 +44,14 @@ namespace NiniaPrototype
         public int Score { get; private set; }
         public int Kills { get; private set; }
         public float Elapsed { get; private set; }
-        public bool IsOver { get; private set; }
+        public RunState State { get; private set; }
+        public bool IsOver => State == RunState.GameOver;
+        public bool IsFighting => State == RunState.Fighting;
+        public int Wave => Spawner.Wave;
+
+        List<ProtoBuff> offeredBuffs = new();
+        readonly Dictionary<ProtoBuff, int> buffCounts = new();
+        float waveBannerUntil;
 
         public Sprite WhiteSprite { get; private set; }
         public Sprite CircleSprite { get; private set; }
@@ -94,27 +112,50 @@ namespace NiniaPrototype
 
             Spawner = gameObject.AddComponent<ProtoSpawner>();
             Spawner.Init(this, DefaultSpawnTable());
+            BeginWave(1);
+        }
+
+        void BeginWave(int wave)
+        {
+            State = RunState.Fighting;
+            Time.timeScale = 1f;
+            Spawner.StartWave(wave, waveStartDelay);
+            waveBannerUntil = Time.time + waveStartDelay + 0.5f;
+        }
+
+        void OnWaveCleared()
+        {
+            State = RunState.ChoosingBuff;
+            Time.timeScale = 0f;
+            offeredBuffs = ProtoBuff.PickRandom(buffChoices);
+        }
+
+        void PickBuff(ProtoBuff buff)
+        {
+            buff.apply(Ninja);
+            buffCounts[buff] = buffCounts.TryGetValue(buff, out int n) ? n + 1 : 1;
+            BeginWave(Wave + 1);
         }
 
         List<SpawnEntry> DefaultSpawnTable() => new()
         {
             new SpawnEntry
             {
-                unlockAt = 0f, weight = 3f,
+                unlockWave = 1, weight = 3f,
                 type = new ProtoEnemyType { name = "Slime", sprite = slimeSprite, fallbackColor = new Color(0.4f, 0.85f, 0.4f),
-                    hp = 20f, speed = 1.1f, radius = 0.45f, contactDamage = 8f, score = 10 },
+                    hp = 30f, speed = 1.3f, radius = 0.45f, contactDamage = 10f, score = 10 },
             },
             new SpawnEntry
             {
-                unlockAt = 15f, weight = 1.5f,
+                unlockWave = 2, weight = 1.5f,
                 type = new ProtoEnemyType { name = "Skeleton (shield)", sprite = skeletonSprite, fallbackColor = new Color(0.85f, 0.85f, 0.75f),
-                    hp = 30f, speed = 0.9f, radius = 0.45f, contactDamage = 12f, shield = true, score = 25 },
+                    hp = 45f, speed = 1.0f, radius = 0.45f, contactDamage = 15f, shield = true, score = 25 },
             },
             new SpawnEntry
             {
-                unlockAt = 30f, weight = 1.5f,
+                unlockWave = 3, weight = 1.5f,
                 type = new ProtoEnemyType { name = "Shark (fast)", sprite = sharkSprite, fallbackColor = new Color(0.4f, 0.6f, 0.95f),
-                    hp = 12f, speed = 2.0f, radius = 0.4f, contactDamage = 10f, score = 15 },
+                    hp = 18f, speed = 2.3f, radius = 0.4f, contactDamage = 12f, score = 15 },
             },
         };
 
@@ -124,7 +165,11 @@ namespace NiniaPrototype
             PlayerInput.IgnoreTopPixels = HudHeight * GuiScale;
             PlayerInput.IgnoreBottomPixels = WeaponBarHeight * GuiScale;
 
-            if (!IsOver) Elapsed += Time.deltaTime;
+            if (IsFighting)
+            {
+                Elapsed += Time.deltaTime;
+                if (Spawner.AllSpawned && Enemies.Count == 0) OnWaveCleared();
+            }
 
             // Editor shortcuts.
             for (int i = 0; i < Ninja.weapons.Length && i < 9; i++)
@@ -151,6 +196,7 @@ namespace NiniaPrototype
             Enemies.Remove(enemy);
             Kills++;
             Score += enemy.Type.score;
+            Ninja.Heal(Ninja.Mods.healPerKill);
         }
 
         public Vector2 ScreenToWorld(Vector2 screenPos) =>
@@ -160,7 +206,7 @@ namespace NiniaPrototype
 
         public void Hitstop(float seconds)
         {
-            if (!hitstopActive && !IsOver) StartCoroutine(HitstopRoutine(seconds));
+            if (!hitstopActive && IsFighting) StartCoroutine(HitstopRoutine(seconds));
         }
 
         IEnumerator HitstopRoutine(float seconds)
@@ -168,7 +214,7 @@ namespace NiniaPrototype
             hitstopActive = true;
             Time.timeScale = 0.05f;
             yield return new WaitForSecondsRealtime(seconds);
-            if (!IsOver) Time.timeScale = 1f;
+            if (IsFighting) Time.timeScale = 1f;
             hitstopActive = false;
         }
 
@@ -179,7 +225,7 @@ namespace NiniaPrototype
 
         public void GameOver()
         {
-            IsOver = true;
+            State = RunState.GameOver;
             Time.timeScale = 0f;
         }
 
@@ -192,10 +238,9 @@ namespace NiniaPrototype
             Score = 0;
             Kills = 0;
             Elapsed = 0f;
-            IsOver = false;
-            Time.timeScale = 1f;
+            buffCounts.Clear();
             Ninja.ResetState();
-            Spawner.ResetState();
+            BeginWave(1);
         }
 
         // ---------------------------------------------------------------- HUD
@@ -230,11 +275,12 @@ namespace NiniaPrototype
             float barW = w * 0.5f - 24f;
             var hpRect = new Rect(16f, 16f, barW, 28f);
             DrawRect(hpRect, new Color(0f, 0f, 0f, 0.6f));
-            DrawRect(new Rect(hpRect.x, hpRect.y, hpRect.width * Mathf.Clamp01(Ninja.Hp / Ninja.maxHp), hpRect.height), new Color(0.85f, 0.2f, 0.2f));
+            DrawRect(new Rect(hpRect.x, hpRect.y, hpRect.width * Mathf.Clamp01(Ninja.Hp / Ninja.MaxHp), hpRect.height), new Color(0.85f, 0.2f, 0.2f));
             GUI.Label(new Rect(hpRect.x + 8f, hpRect.y, hpRect.width, hpRect.height), $"HP {Mathf.CeilToInt(Ninja.Hp)}", labelStyle);
 
-            // Score.
-            GUI.Label(new Rect(w * 0.5f + 8f, 16f, w * 0.5f - 24f, 28f), $"Score {Score}  ·  {Elapsed:0}s", rightLabelStyle);
+            // Wave and score.
+            int enemiesLeft = Spawner.LeftToSpawn + Enemies.Count;
+            GUI.Label(new Rect(w * 0.5f + 8f, 16f, w * 0.5f - 24f, 28f), $"Wave {Wave}: {enemiesLeft} left  ·  Score {Score}", rightLabelStyle);
 
             // Tap strike on/off.
             if (GUI.Button(new Rect(w * 0.5f + 8f, 52f, w * 0.5f - 24f, 44f), PlayerInput.tapToStrike ? "Tap strike: ON" : "Tap strike: OFF", buttonStyle))
@@ -245,10 +291,10 @@ namespace NiniaPrototype
             string thrw = Ninja.ThrowCooldownLeft > 0f ? $"Throw: {Ninja.ThrowCooldownLeft:0.0}s" : "Throw: ready";
             GUI.Label(new Rect(16f, 52f, w * 0.5f - 24f, 48f), heavy + "\n" + thrw, statusStyle);
 
-            // Help, just above the weapon boxes.
-            GUI.Label(new Rect(16f, h - WeaponBarHeight - 112f, w - 32f, 104f),
+            // Help, just above the weapon boxes, in the first wave only.
+            if (Wave == 1) GUI.Label(new Rect(16f, h - WeaponBarHeight - 112f, w - 32f, 104f),
                 "Swipe any direction: strike · Tap: strike toward the tap (if ON)\n" +
-                "Hold still ~0.3s, then swipe: heavy strike\n" +
+                "Hold still ~0.3s, drag to aim, release: heavy strike\n" +
                 "Hit, then bend the swipe 90° without lifting: throw (cyan ring)\n" +
                 "Next swipe same way: repeat · opposite: reverse\n" +
                 "Each swing uses a hit; empty weapons reload. Switch is instant, tap the held one to reload" +
@@ -257,17 +303,45 @@ namespace NiniaPrototype
 
             DrawWeaponBoxes(w, h);
 
+            if (IsFighting && Time.time < waveBannerUntil)
+                GUI.Label(new Rect(0f, h * 0.3f, w, 60f), $"WAVE {Wave}", bigStyle);
+
+            if (State == RunState.ChoosingBuff) DrawBuffChoice(w, h);
+
             if (IsOver)
             {
                 DrawRect(new Rect(0f, 0f, w, h), new Color(0f, 0f, 0f, 0.6f));
                 GUI.Label(new Rect(0f, h * 0.35f, w, 60f), "GAME OVER", bigStyle);
-                GUI.Label(new Rect(0f, h * 0.35f + 60f, w, 40f), $"Score {Score}  ·  {Elapsed:0}s  ·  {Kills} kills", labelStyleCentered);
+                GUI.Label(new Rect(0f, h * 0.35f + 60f, w, 40f), $"Wave {Wave}  ·  Score {Score}  ·  {Elapsed:0}s  ·  {Kills} kills", labelStyleCentered);
                 if (GUI.Button(new Rect(w / 2f - 110f, h * 0.35f + 120f, 220f, 56f), "Restart", buttonStyle))
                     Restart();
             }
         }
 
-        GUIStyle labelStyleCentered, statusStyle, boxNameStyle;
+        GUIStyle labelStyleCentered, statusStyle, boxNameStyle, buffStyle;
+
+        void DrawBuffChoice(float w, float h)
+        {
+            DrawRect(new Rect(0f, 0f, w, h), new Color(0f, 0f, 0f, 0.7f));
+            const float cardH = 84f, gap = 12f;
+            float cardW = Mathf.Min(w - 48f, 440f);
+            float top = h * 0.5f - (offeredBuffs.Count * (cardH + gap)) * 0.5f;
+
+            GUI.Label(new Rect(0f, top - 110f, w, 60f), $"WAVE {Wave} CLEARED", bigStyle);
+            GUI.Label(new Rect(0f, top - 52f, w, 36f), "Choose a buff", labelStyleCentered);
+
+            for (int i = 0; i < offeredBuffs.Count; i++)
+            {
+                ProtoBuff b = offeredBuffs[i];
+                string owned = buffCounts.TryGetValue(b, out int n) ? $"  (have x{n})" : "";
+                var card = new Rect((w - cardW) * 0.5f, top + i * (cardH + gap), cardW, cardH);
+                if (GUI.Button(card, $"<b>{b.name}</b>{owned}\n{b.description}", buffStyle))
+                {
+                    PickBuff(b);
+                    break; // the list changed
+                }
+            }
+        }
 
         void DrawWeaponBoxes(float w, float h)
         {
@@ -289,7 +363,7 @@ namespace NiniaPrototype
                 boxNameStyle.normal.textColor = reloading ? new Color(0.6f, 0.75f, 1f) : Ninja.weapons[i].color;
                 GUI.Label(new Rect(box.x, box.y + 6f, box.width, 26f), $"{i + 1}. {Ninja.weapons[i].name}", boxNameStyle);
                 GUI.Label(new Rect(box.x, box.y + 30f, box.width, 20f),
-                    reloading ? "RELOADING" : $"{Ninja.HitsLeft(i)}/{Ninja.weapons[i].maxHits}", boxNameStyle);
+                    reloading ? "RELOADING" : $"{Ninja.HitsLeft(i)}/{Ninja.MaxHits(i)}", boxNameStyle);
 
                 // Hits left, or reload progress while empty.
                 var bar = new Rect(box.x + 8f, box.yMax - 18f, box.width - 16f, 10f);
@@ -326,6 +400,7 @@ namespace NiniaPrototype
             buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 20, fontStyle = FontStyle.Bold };
             floatStyle = new GUIStyle(labelStyle) { alignment = TextAnchor.MiddleCenter };
             statusStyle = new GUIStyle(labelStyle) { fontSize = 17, alignment = TextAnchor.UpperLeft };
+            buffStyle = new GUIStyle(GUI.skin.button) { fontSize = 20, richText = true, wordWrap = true, alignment = TextAnchor.MiddleCenter };
             boxNameStyle = new GUIStyle(labelStyle) { fontSize = 16, alignment = TextAnchor.UpperCenter, clipping = TextClipping.Clip };
         }
 

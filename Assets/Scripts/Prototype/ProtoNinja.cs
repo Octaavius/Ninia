@@ -10,7 +10,8 @@ namespace NiniaPrototype
     /// Normal strikes have no cooldown. Weapons work like guns instead: each swing uses one of the weapon's
     /// hits (heavy: heavyHitCost). Empty -> it reloads for its reloadTime and can't strike meanwhile.
     /// Switching is instant and weapons not held reload in the background, so switching beats waiting.
-    /// Heavy strike: hold, then swipe. Hits everything in the area (ignores the weapon's target limit),
+    /// Heavy strike: hold still to charge, drag to aim (a preview shows where it will hit), release to strike.
+    /// Hits everything in the area (ignores the weapon's target limit),
     /// more damage, knockback, stun and shield breaking. It has a cooldown (charging only starts once it is
     /// over) and a short pause afterwards with no normal strikes.
     /// Throw: hit an enemy, then bend the swipe about 90 degrees without lifting the finger. Swings that
@@ -85,8 +86,15 @@ namespace NiniaPrototype
         public bool InRecovery => Time.time < recoveryUntil;
         public bool IsReloading(int i) => hitsLeft[i] <= 0;
         public int HitsLeft(int i) => hitsLeft[i];
-        public float Hits01(int i) => (float)hitsLeft[i] / weapons[i].maxHits;
-        public float Reload01(int i) => weapons[i].reloadTime <= 0f ? 1f : Mathf.Clamp01(reloadTimer[i] / weapons[i].reloadTime);
+        /// <summary>Buffs picked this run. Reset on restart.</summary>
+        public RunModifiers Mods { get; private set; } = new();
+        public float MaxHp => maxHp + Mods.bonusHp;
+        public int MaxHits(int i) => Mathf.Max(1, Mathf.RoundToInt(weapons[i].maxHits * Mods.hits));
+        public float ReloadTime(int i) => weapons[i].reloadTime / Mods.reloadSpeed;
+        float ArcOf(StrikeShape w) => w.arcDegrees >= 360f ? 360f : Mathf.Min(359f, w.arcDegrees * Mods.arc);
+        float RangeOf(StrikeShape w) => w.range * Mods.range;
+        public float Hits01(int i) => (float)hitsLeft[i] / MaxHits(i);
+        public float Reload01(int i) => ReloadTime(i) <= 0f ? 1f : Mathf.Clamp01(reloadTimer[i] / ReloadTime(i));
 
         /// <summary>
         /// The enemy that bending the current swipe would throw, or null: the strike must have come from the
@@ -103,6 +111,10 @@ namespace NiniaPrototype
         SpriteRenderer body;
         LineRenderer ring;
         LineRenderer throwMarker;
+        LineRenderer rangeRing;
+        float rangeRingRadius = -1f;
+        MeshRenderer heavyPreview;
+        Mesh heavyPreviewMesh;
         float nextStrikeAt;
         float heavyReadyAt;
         float throwReadyAt;
@@ -164,12 +176,33 @@ namespace NiniaPrototype
             throwMarker.sortingOrder = 14;
             throwMarker.enabled = false;
 
+            // Faint circle at the current weapon's reach.
+            rangeRing = new GameObject("RangeRing").AddComponent<LineRenderer>();
+            rangeRing.transform.SetParent(transform, false);
+            rangeRing.useWorldSpace = false;
+            rangeRing.loop = true;
+            rangeRing.positionCount = RingSegments;
+            rangeRing.sharedMaterial = g.SpriteMaterial;
+            rangeRing.sortingOrder = 1;
+            rangeRing.widthMultiplier = 0.03f;
+
+            // Where an aimed heavy strike will hit.
+            var previewGo = new GameObject("HeavyPreview");
+            previewGo.transform.SetParent(transform, false);
+            heavyPreviewMesh = new Mesh();
+            previewGo.AddComponent<MeshFilter>().sharedMesh = heavyPreviewMesh;
+            heavyPreview = previewGo.AddComponent<MeshRenderer>();
+            heavyPreview.sharedMaterial = g.SpriteMaterial;
+            heavyPreview.sortingOrder = 19;
+            heavyPreview.enabled = false;
+
             ResetState();
         }
 
         public void ResetState()
         {
-            Hp = maxHp;
+            Mods = new RunModifiers();
+            Hp = MaxHp;
             nextStrikeAt = heavyReadyAt = recoveryUntil = throwReadyAt = 0f;
             lastStrikeTime = -10f;
             lastPrimary = null;
@@ -177,7 +210,15 @@ namespace NiniaPrototype
             hasBufferedSwipe = false;
             hitsLeft = new int[weapons.Length];
             reloadTimer = new float[weapons.Length];
-            for (int i = 0; i < weapons.Length; i++) hitsLeft[i] = weapons[i].maxHits;
+            for (int i = 0; i < weapons.Length; i++) hitsLeft[i] = MaxHits(i);
+        }
+
+        public void Heal(float amount)
+        {
+            if (amount <= 0f || Hp >= MaxHp) return;
+            float healed = Mathf.Min(amount, MaxHp - Hp);
+            Hp += healed;
+            game.FloatText((Vector2)transform.position + Vector2.up * 0.9f, $"+{healed:0}", new Color(0.4f, 1f, 0.5f), 22f);
         }
 
         public void SelectWeapon(int index)
@@ -187,7 +228,7 @@ namespace NiniaPrototype
 
         void Update()
         {
-            if (hasBufferedSwipe && !game.IsOver && Time.time >= nextStrikeAt)
+            if (hasBufferedSwipe && game.IsFighting && Time.time >= nextStrikeAt)
             {
                 hasBufferedSwipe = false;
                 swipeTouchId = bufferedTouchId;
@@ -196,6 +237,8 @@ namespace NiniaPrototype
             UpdateReloads();
             UpdateChargeRing();
             UpdateThrowMarker();
+            UpdateRangeRing();
+            UpdateHeavyPreview();
             hurtFlash = Mathf.MoveTowards(hurtFlash, 0f, Time.deltaTime * 4f);
             body.color = Color.Lerp(game.ninjaSprite != null ? Color.white : new Color(0.9f, 0.9f, 0.9f), Color.red, hurtFlash);
         }
@@ -208,11 +251,11 @@ namespace NiniaPrototype
         {
             for (int i = 0; i < weapons.Length; i++)
             {
-                if (hitsLeft[i] >= weapons[i].maxHits) continue;
+                if (hitsLeft[i] >= MaxHits(i)) continue;
                 if (i == weaponIndex && hitsLeft[i] > 0) continue;
                 reloadTimer[i] += Time.deltaTime;
-                if (reloadTimer[i] < weapons[i].reloadTime) continue;
-                hitsLeft[i] = weapons[i].maxHits;
+                if (reloadTimer[i] < ReloadTime(i)) continue;
+                hitsLeft[i] = MaxHits(i);
                 reloadTimer[i] = 0f;
             }
         }
@@ -220,14 +263,41 @@ namespace NiniaPrototype
         /// <summary>Empties the weapon so it starts reloading right away (tap its box again, or its key).</summary>
         public void Reload(int i)
         {
-            if (i < 0 || i >= weapons.Length || hitsLeft[i] >= weapons[i].maxHits) return;
+            if (i < 0 || i >= weapons.Length || hitsLeft[i] >= MaxHits(i)) return;
             hitsLeft[i] = 0;
+        }
+
+        void UpdateRangeRing()
+        {
+            float r = RangeOf(Weapon);
+            if (!Mathf.Approximately(r, rangeRingRadius))
+            {
+                rangeRingRadius = r;
+                for (int i = 0; i < RingSegments; i++)
+                {
+                    float a = i * Mathf.PI * 2f / RingSegments;
+                    rangeRing.SetPosition(i, new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * r);
+                }
+            }
+            Color c = Weapon.color;
+            c.a = 0.18f;
+            rangeRing.startColor = rangeRing.endColor = c;
+        }
+
+        void UpdateHeavyPreview()
+        {
+            ProtoInput input = game.PlayerInput;
+            bool show = game.IsFighting && input.IsAimingHeavy && HeavyCooldownLeft <= 0f;
+            heavyPreview.enabled = show;
+            if (!show) return;
+            Color c = IsReloading(weaponIndex) ? new Color(0.5f, 0.5f, 0.5f) : new Color(1f, 0.55f, 0.1f);
+            ProtoFx.FillWedge(heavyPreviewMesh, input.AimDir, ArcOf(Weapon), RangeOf(Weapon) * heavyRangeMult, c, 0.3f);
         }
 
         void UpdateChargeRing()
         {
             ProtoInput input = game.PlayerInput;
-            bool show = !game.IsOver && input.IsHoldingStill && HeavyCooldownLeft <= 0f && input.ChargeTime >= chargeRingDelay;
+            bool show = game.IsFighting && input.IsHoldingStill && HeavyCooldownLeft <= 0f && input.ChargeTime >= chargeRingDelay;
             ring.enabled = show;
             if (!show) return;
 
@@ -243,7 +313,7 @@ namespace NiniaPrototype
 
         void UpdateThrowMarker()
         {
-            ProtoEnemy target = game.IsOver ? null : ThrowTarget;
+            ProtoEnemy target = !game.IsFighting ? null : ThrowTarget;
             throwMarker.enabled = target != null;
             if (target == null) return;
 
@@ -261,7 +331,7 @@ namespace NiniaPrototype
 
         public void OnSwipe(Vector2 dir, bool heavy)
         {
-            if (game.IsOver) return;
+            if (!game.IsFighting) return;
             swipeTouchId = game.PlayerInput.TouchId;
 
             if (heavy && HeavyCooldownLeft > 0f) heavy = false; // not ready: falls back to a normal strike
@@ -286,7 +356,7 @@ namespace NiniaPrototype
                 else
                 {
                     // Too early: show a faint slash so the swipe never looks ignored.
-                    ProtoFx.Wedge(transform.position, dir, Weapon.arcDegrees, Weapon.range * 0.6f, new Color(0.5f, 0.5f, 0.5f), 0.12f);
+                    DrySlash(dir);
                 }
                 return;
             }
@@ -328,25 +398,30 @@ namespace NiniaPrototype
             Strike(dir, false, mult, label);
         }
 
+        /// <summary>A faint grey slash for a swipe that does nothing, so it never looks ignored.</summary>
+        void DrySlash(Vector2 dir) =>
+            ProtoFx.Wedge(transform.position, dir, ArcOf(Weapon), RangeOf(Weapon) * 0.6f, new Color(0.5f, 0.5f, 0.5f), 0.12f);
+
         void Strike(Vector2 dir, bool heavy, float mult, string label)
         {
             StrikeShape w = Weapon;
-            float range = w.range * (heavy ? heavyRangeMult : 1f);
+            float range = RangeOf(w) * (heavy ? heavyRangeMult : 1f);
+            float arc = ArcOf(w);
             Vector2 origin = transform.position;
 
             if (IsReloading(weaponIndex))
             {
                 // Empty: a faint grey slash, nothing else (a heavy strike keeps its charge for later).
-                ProtoFx.Wedge(origin, dir, w.arcDegrees, w.range * 0.6f, new Color(0.5f, 0.5f, 0.5f), 0.12f);
+                DrySlash(dir);
                 return;
             }
 
             int maxTargets = heavy ? 0 : w.maxTargets; // heavy strikes hit everything in the area
-            float hitArc = w.arcDegrees >= 360f ? 360f : w.arcDegrees + 2f * hitArcPadding;
+            float hitArc = arc >= 360f ? 360f : arc + 2f * hitArcPadding;
             List<ProtoEnemy> hits = FindTargets(origin, dir, hitArc, range + hitRangePadding, maxTargets);
 
-            float damage = w.damage * mult * (heavy ? heavyDamageMult : 1f);
-            float knockback = heavy ? heavyKnockback : normalKnockback;
+            float damage = w.damage * Mods.damage * mult * (heavy ? heavyDamageMult : 1f);
+            float knockback = (heavy ? heavyKnockback : normalKnockback) * Mods.knockback;
             float stun = heavy ? heavyStun : 0f;
 
             ProtoEnemy primary = null;
@@ -360,7 +435,7 @@ namespace NiniaPrototype
             }
 
             Color wedgeColor = heavy ? new Color(1f, 0.55f, 0.1f) : w.color;
-            ProtoFx.Wedge(origin, dir, w.arcDegrees, range, wedgeColor, heavy ? 0.3f : 0.15f);
+            ProtoFx.Wedge(origin, dir, arc, range, wedgeColor, heavy ? 0.3f : 0.15f);
 
             // Every swing uses up hits, whether it hits something or not.
             hitsLeft[weaponIndex] = Mathf.Max(0, hitsLeft[weaponIndex] - (heavy ? heavyHitCost : 1));
@@ -371,7 +446,7 @@ namespace NiniaPrototype
 
             if (heavy)
             {
-                heavyReadyAt = Time.time + heavyCooldown;
+                heavyReadyAt = Time.time + heavyCooldown * Mods.heavyCooldown;
                 recoveryUntil = nextStrikeAt = Time.time + heavyPause;
                 game.Shake(0.25f);
                 if (hits.Count > 0) game.Hitstop(0.07f);
@@ -390,7 +465,7 @@ namespace NiniaPrototype
         /// <summary>Quick tap: strike toward the tapped point, exactly like a swipe in that direction.</summary>
         public void OnTap(Vector2 screenPos)
         {
-            if (game.IsOver) return;
+            if (!game.IsFighting) return;
             Vector2 world = game.ScreenToWorld(screenPos);
             Vector2 toTap = world - (Vector2)transform.position;
             if (toTap.magnitude < 0.3f) return; // tapped on the ninja itself: no direction
@@ -404,7 +479,7 @@ namespace NiniaPrototype
         /// </summary>
         public void OnTurn(Vector2 previousDir, Vector2 newDir)
         {
-            if (game.IsOver) return;
+            if (!game.IsFighting) return;
             int touch = game.PlayerInput.TouchId;
             if (touch != chainTouchId)
             {
@@ -425,7 +500,7 @@ namespace NiniaPrototype
             if (chainedStrikes >= maxChainedStrikes)
             {
                 // Out of chained strikes: lift the finger to strike again.
-                ProtoFx.Wedge(transform.position, newDir, Weapon.arcDegrees, Weapon.range * 0.6f, new Color(0.5f, 0.5f, 0.5f), 0.12f);
+                DrySlash(newDir);
                 return;
             }
             chainedStrikes++;
@@ -434,8 +509,8 @@ namespace NiniaPrototype
 
         void Throw(ProtoEnemy enemy, float sign)
         {
-            enemy.Swing(transform.position, sign * 90f, throwDamage, throwDuration, throwFlingSpeed);
-            throwReadyAt = Time.time + throwCooldown;
+            enemy.Swing(transform.position, sign * 90f, throwDamage * Mods.throwDamage, throwDuration, throwFlingSpeed);
+            throwReadyAt = Time.time + throwCooldown * Mods.throwCooldown;
             game.FloatText(enemy.transform.position, "THROW!", new Color(0.5f, 1f, 1f), 28f);
             game.Shake(0.12f);
         }
@@ -465,7 +540,7 @@ namespace NiniaPrototype
 
         public void TakeContactDamage(float damage)
         {
-            if (game.IsOver) return;
+            if (!game.IsFighting) return;
             Hp -= damage;
             hurtFlash = 1f;
             game.Shake(0.1f);

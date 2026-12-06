@@ -2,14 +2,29 @@ using UnityEngine;
 
 namespace NiniaPrototype
 {
-    /// <summary>Throwaway visuals for the prototype: a fading wedge that shows the strike area.</summary>
+    /// <summary>Throwaway visuals for the prototype: wedges that show strike areas.</summary>
     public static class ProtoFx
     {
+        /// <summary>A wedge that flashes and fades: the area a strike just hit.</summary>
         public static void Wedge(Vector2 origin, Vector2 dir, float arcDegrees, float range, Color color, float life)
         {
             var go = new GameObject("StrikeFx");
             go.transform.position = new Vector3(origin.x, origin.y, 0f);
+            var mesh = new Mesh();
+            Color[] colors = FillWedge(mesh, dir, arcDegrees, range, color, 0.55f);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = ProtoGame.Instance.SpriteMaterial;
+            mr.sortingOrder = 20;
+            go.AddComponent<FadingMesh>().Init(mesh, colors, life);
+        }
 
+        /// <summary>
+        /// Rebuilds mesh as a fan around (0,0) pointing along dir: faint at the centre, edgeAlpha at the rim.
+        /// Returns the vertex colors.
+        /// </summary>
+        public static Color[] FillWedge(Mesh mesh, Vector2 dir, float arcDegrees, float range, Color color, float edgeAlpha)
+        {
             int segments = Mathf.Max(4, Mathf.CeilToInt(arcDegrees / 6f));
             var verts = new Vector3[segments + 2];
             var colors = new Color[segments + 2];
@@ -17,12 +32,12 @@ namespace NiniaPrototype
 
             float baseAngle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
             verts[0] = Vector3.zero;
-            colors[0] = new Color(color.r, color.g, color.b, 0.05f);
+            colors[0] = new Color(color.r, color.g, color.b, edgeAlpha * 0.1f);
             for (int i = 0; i <= segments; i++)
             {
                 float a = (baseAngle - arcDegrees / 2f + arcDegrees * i / segments) * Mathf.Deg2Rad;
                 verts[i + 1] = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * range;
-                colors[i + 1] = new Color(color.r, color.g, color.b, 0.55f);
+                colors[i + 1] = new Color(color.r, color.g, color.b, edgeAlpha);
             }
             for (int i = 0; i < segments; i++)
             {
@@ -31,12 +46,11 @@ namespace NiniaPrototype
                 tris[i * 3 + 2] = i + 1;
             }
 
-            var mesh = new Mesh { vertices = verts, colors = colors, triangles = tris };
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = ProtoGame.Instance.SpriteMaterial;
-            mr.sortingOrder = 20;
-            go.AddComponent<FadingMesh>().Init(mesh, colors, life);
+            mesh.Clear();
+            mesh.vertices = verts;
+            mesh.colors = colors;
+            mesh.triangles = tris;
+            return colors;
         }
     }
 
