@@ -123,6 +123,14 @@ namespace NiniaPrototype
             waveBannerUntil = Time.time + waveStartDelay + 0.5f;
         }
 
+        void SkipWave()
+        {
+            foreach (ProtoEnemy e in Enemies.ToArray())
+                if (e != null) Destroy(e.gameObject);
+            Enemies.Clear();
+            Spawner.SkipRemaining();
+        }
+
         void OnWaveCleared()
         {
             State = RunState.ChoosingBuff;
@@ -157,6 +165,27 @@ namespace NiniaPrototype
                 type = new ProtoEnemyType { name = "Shark (fast)", sprite = sharkSprite, fallbackColor = new Color(0.4f, 0.6f, 0.95f),
                     hp = 18f, speed = 2.3f, radius = 0.4f, contactDamage = 12f, score = 15 },
             },
+            new SpawnEntry
+            {
+                unlockWave = 2, weight = 1.5f,
+                type = new ProtoEnemyType { name = "Wasp (zigzag)", sprite = sharkSprite, tint = new Color(1f, 0.85f, 0.2f), spriteSize = 0.9f,
+                    fallbackColor = new Color(1f, 0.85f, 0.2f), movement = MovementKind.Zigzag,
+                    hp = 15f, speed = 1.6f, radius = 0.35f, contactDamage = 8f, score = 15 },
+            },
+            new SpawnEntry
+            {
+                unlockWave = 3, weight = 1f,
+                type = new ProtoEnemyType { name = "Mole", sprite = slimeSprite, tint = new Color(0.7f, 0.5f, 0.3f),
+                    fallbackColor = new Color(0.6f, 0.4f, 0.25f), movement = MovementKind.Mole,
+                    hp = 25f, speed = 1.2f, radius = 0.45f, contactDamage = 12f, score = 20 },
+            },
+            new SpawnEntry
+            {
+                unlockWave = 4, weight = 0.8f,
+                type = new ProtoEnemyType { name = "Charger", sprite = skeletonSprite, tint = new Color(1f, 0.45f, 0.4f), spriteSize = 1.4f,
+                    fallbackColor = new Color(0.9f, 0.3f, 0.3f), movement = MovementKind.Charger,
+                    hp = 60f, speed = 0.8f, radius = 0.55f, contactDamage = 12f, score = 35 },
+            },
         };
 
         void Update()
@@ -175,6 +204,9 @@ namespace NiniaPrototype
             for (int i = 0; i < Ninja.weapons.Length && i < 9; i++)
                 if (Input.GetKeyDown(KeyCode.Alpha1 + i)) SelectOrReload(i);
             if (IsOver && Input.GetKeyDown(KeyCode.R)) Restart();
+#if UNITY_EDITOR
+            if (IsFighting && Input.GetKeyDown(KeyCode.N)) SkipWave(); // testing only: jump to the next wave
+#endif
 
             shake = Mathf.MoveTowards(shake, 0f, Time.unscaledDeltaTime * 1.5f);
             cam.transform.position = camBasePos + (Vector3)(Random.insideUnitCircle * shake);

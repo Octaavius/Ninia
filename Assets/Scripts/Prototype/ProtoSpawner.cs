@@ -42,6 +42,9 @@ namespace NiniaPrototype
         ProtoGame game;
         float nextSpawnAt;
 
+        /// <summary>Testing: the rest of this wave won't spawn.</summary>
+        public void SkipRemaining() => LeftToSpawn = 0;
+
         public void Init(ProtoGame g, List<SpawnEntry> table)
         {
             game = g;

@@ -103,7 +103,7 @@ namespace NiniaPrototype
         public ProtoEnemy ThrowTarget =>
             ThrowCooldownLeft <= 0f && lastStrikeHit && game.PlayerInput.IsPressed &&
             lastStrikeTouchId == game.PlayerInput.TouchId &&
-            lastPrimary != null && !lastPrimary.IsDead && !lastPrimary.IsSwinging
+            lastPrimary != null && lastPrimary.CanBeHit && !lastPrimary.IsSwinging
                 ? lastPrimary
                 : null;
 
@@ -520,7 +520,7 @@ namespace NiniaPrototype
             var result = new List<ProtoEnemy>();
             foreach (ProtoEnemy e in game.Enemies)
             {
-                if (e.IsDead || e.IsSwinging) continue;
+                if (!e.CanBeHit || e.IsSwinging) continue;
                 Vector2 to = (Vector2)e.transform.position - origin;
                 float dist = to.magnitude;
                 if (dist - e.Radius > range) continue;

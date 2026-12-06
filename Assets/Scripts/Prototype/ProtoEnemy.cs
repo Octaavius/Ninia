@@ -11,6 +11,9 @@ namespace NiniaPrototype
         public Sprite sprite;
         [Tooltip("Used when there is no sprite.")]
         public Color fallbackColor = Color.green;
+        [Tooltip("Multiplies the sprite's colour, so one sprite can make several enemies.")]
+        public Color tint = Color.white;
+        public MovementKind movement = MovementKind.Straight;
         public float hp = 20f;
         public float speed = 1f;
         public float radius = 0.45f;
@@ -22,7 +25,10 @@ namespace NiniaPrototype
         public float spriteSize = 1.1f;
     }
 
-    /// <summary>Walks straight at the ninja from any angle and hits it on contact.</summary>
+    /// <summary>
+    /// Comes at the ninja from any angle and hits it on contact. How it moves is up to its EnemyMovement
+    /// (ProtoMovement.cs): straight, zigzag, mole or charger.
+    /// </summary>
     public class ProtoEnemy : MonoBehaviour
     {
         const float KnockDecel = 10f;
@@ -34,9 +40,13 @@ namespace NiniaPrototype
         public bool IsSwinging { get; private set; }
         public bool HasShield { get; private set; }
         public float Radius => Type.radius;
+        /// <summary>False while the enemy can't be hit, e.g. a mole underground.</summary>
+        public bool CanBeHit => !IsDead && movement.CanBeHit;
+        public ProtoGame Game => game;
 
         ProtoGame game;
-        SpriteRenderer body, shieldRenderer, hpFill;
+        SpriteRenderer body, shieldRenderer, hpBack, hpFill, mound;
+        EnemyMovement movement;
         Transform hpFillTransform;
         Vector2 knockVelocity;
         float stunUntil;
@@ -53,6 +63,7 @@ namespace NiniaPrototype
             Hp = MaxHp;
             HasShield = type.shield;
             transform.position = position;
+            movement = EnemyMovement.Create(type.movement);
 
             body = CreateSprite("Body", type.sprite != null ? type.sprite : g.CircleSprite, 10);
             float size = Mathf.Max(body.sprite.bounds.size.x, body.sprite.bounds.size.y);
@@ -64,7 +75,7 @@ namespace NiniaPrototype
             shieldRenderer.enabled = HasShield;
 
             float barY = type.spriteSize * 0.5f + 0.2f;
-            SpriteRenderer hpBack = CreateSprite("HpBack", g.WhiteSprite, 12);
+            hpBack = CreateSprite("HpBack", g.WhiteSprite, 12);
             hpBack.color = new Color(0f, 0f, 0f, 0.6f);
             hpBack.transform.localPosition = new Vector3(0f, barY, 0f);
             hpBack.transform.localScale = new Vector3(0.8f, 0.1f, 1f);
@@ -75,6 +86,11 @@ namespace NiniaPrototype
             hpFillTransform.localPosition = new Vector3(0f, barY, 0f);
             hpFillTransform.localScale = new Vector3(0.8f, 0.1f, 1f);
 
+            mound = CreateSprite("Mound", g.CircleSprite, 9);
+            mound.color = new Color(0.45f, 0.3f, 0.18f);
+            mound.enabled = false;
+
+            movement.Attach(this);
             UpdateVisuals();
         }
 
@@ -109,10 +125,11 @@ namespace NiniaPrototype
 
             if (Time.time >= stunUntil && knockVelocity.sqrMagnitude < 0.01f)
             {
-                if (dist > contact + 0.01f)
+                pos = movement.Step(this, pos, ninjaPos, contact, dt);
+                dist = (ninjaPos - pos).magnitude;
+                if (dist > contact + 0.02f || !movement.CanContactAttack)
                 {
                     inContact = false;
-                    pos += toNinja / dist * Mathf.Min(Type.speed * dt, dist - contact);
                 }
                 else
                 {
@@ -131,12 +148,13 @@ namespace NiniaPrototype
             else
             {
                 inContact = false;
+                movement.Interrupt(this);
             }
 
-            // Keep enemies from stacking on top of each other.
+            // Keep enemies from stacking on top of each other (underground moles pass under everyone).
             foreach (ProtoEnemy other in game.Enemies)
             {
-                if (other == this || other.IsDead || other.IsSwinging) continue;
+                if (!movement.CanBeHit || other == this || other.IsDead || other.IsSwinging || !other.movement.CanBeHit) continue;
                 Vector2 diff = pos - (Vector2)other.transform.position;
                 float minDist = Radius + other.Radius;
                 float d = diff.magnitude;
@@ -151,9 +169,16 @@ namespace NiniaPrototype
             float ninjaX = game.Ninja != null ? game.Ninja.transform.position.x : 0f;
             body.flipX = transform.position.x > ninjaX; // creature sprites face right
             flash = Mathf.MoveTowards(flash, 0f, Time.unscaledDeltaTime * 6f);
-            Color baseColor = Type.sprite != null ? Color.white : Type.fallbackColor;
+            Color baseColor = Type.sprite != null ? Type.tint : Type.fallbackColor;
             if (Time.time < stunUntil) baseColor *= new Color(0.75f, 0.75f, 1f);
             body.color = Color.Lerp(baseColor, flashColor, flash);
+
+            float moundScale = movement.MoundScale;
+            bool hidden = moundScale > 0f;
+            body.enabled = hpBack.enabled = hpFill.enabled = !hidden;
+            shieldRenderer.enabled = HasShield && !hidden;
+            mound.enabled = hidden;
+            if (hidden) mound.transform.localScale = Vector3.one * moundScale;
 
             float fill = Mathf.Clamp01(Hp / MaxHp);
             hpFillTransform.localScale = new Vector3(0.8f * fill, 0.1f, 1f);
@@ -163,7 +188,7 @@ namespace NiniaPrototype
         /// <summary>Returns true if the hit killed the enemy.</summary>
         public bool TakeHit(float damage, Vector2 direction, float knockDistance, float stun, bool breaksShield, bool fromThrow)
         {
-            if (IsDead) return false;
+            if (!CanBeHit) return false;
             Vector2 pos = transform.position;
 
             if (HasShield && !breaksShield && !fromThrow)
@@ -277,7 +302,7 @@ namespace NiniaPrototype
         {
             foreach (ProtoEnemy other in game.Enemies.ToArray())
             {
-                if (other == this || other.IsDead || alreadyHit.Contains(other)) continue;
+                if (other == this || !other.CanBeHit || alreadyHit.Contains(other)) continue;
                 Vector2 diff = (Vector2)other.transform.position - p;
                 if (diff.magnitude < Radius + other.Radius + 0.15f)
                 {

@@ -8,6 +8,15 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
 ## [Unreleased]
 
 ### Added
+- 2026-12-06 — Prototype: enemies that move differently (`ProtoMovement.cs`; movement is part of the enemy
+  data, so it combines with HP, speed and shield):
+  - Wasp (wave 2+): weaves left and right on the way in, harder to aim at.
+  - Mole (wave 3+): travels underground as a dirt mound and can't be hit, pops up next to the ninja after a
+    short shaking warning, fights for 3 s, then digs again and comes up elsewhere.
+  - Charger (wave 4+): tough; stops near the ninja, shows a red warning line, then dashes for a big hit.
+    A stun or knockback during the warning or the dash cancels it.
+  New enemies reuse the existing sprites with a colour tint.
+- 2026-12-06 — Prototype, Editor only: press N to skip to the end of the current wave, for testing.
 - 2026-12-06 — Prototype: a faint ring around the ninja shows the current weapon's reach.
 - 2026-12-06 — Prototype: waves and buffs (roguelike core). The run is now a series of waves instead of
   endless spawning: each wave has more enemies (8, then +4 per wave), spawns faster, and enemies get +10% HP
