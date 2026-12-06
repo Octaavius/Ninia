@@ -103,7 +103,7 @@ namespace NiniaPrototype
         public ProtoEnemy ThrowTarget =>
             ThrowCooldownLeft <= 0f && lastStrikeHit && game.PlayerInput.IsPressed &&
             lastStrikeTouchId == game.PlayerInput.TouchId &&
-            lastPrimary != null && lastPrimary.CanBeHit && !lastPrimary.IsSwinging
+            lastPrimary != null && lastPrimary.CanBeHit && !lastPrimary.IsSwinging && lastPrimary.Type.throwable
                 ? lastPrimary
                 : null;
 

@@ -8,6 +8,12 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
 ## [Unreleased]
 
 ### Added
+- 2026-12-06 — Prototype: boss every 5th wave, alone (only the slimes it summons; `bossWaveEnemyFraction` adds normal enemies). Big, takes little knockback
+  and stun, can't be thrown, has an HP bar at the top. Three phases by HP: charges like a heavy charger;
+  below 60% digs like a mole and summons 2 slimes each time it comes up; below 30% enraged, with quick,
+  fast charges and 3 more slimes. Uses `Boss png colorful.png` (assign "Boss Sprite" on the CombatPrototype
+  object in existing scenes; otherwise it's a purple circle). Enemy types can now take less knockback/stun
+  and be made unthrowable.
 - 2026-12-06 — Prototype: enemies that move differently (`ProtoMovement.cs`; movement is part of the enemy
   data, so it combines with HP, speed and shield):
   - Wasp (wave 2+): weaves left and right on the way in, harder to aim at.

@@ -32,6 +32,7 @@ namespace NiniaPrototype.EditorTools
             game.slimeSprite = LoadSprite("Assets/Images/Creatures/Slime.png");
             game.skeletonSprite = LoadSprite("Assets/Images/Creatures/skeleton.png");
             game.sharkSprite = LoadSprite("Assets/Images/Creatures/Shark.png");
+            game.bossSprite = LoadSprite("Assets/Images/Creatures/Boss png colorful.png");
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             Debug.Log($"Combat prototype scene saved to {ScenePath}. Press Play and swipe with the mouse.");

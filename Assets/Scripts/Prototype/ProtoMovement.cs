@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace NiniaPrototype
 {
-    public enum MovementKind { Straight, Zigzag, Mole, Charger }
+    public enum MovementKind { Straight, Zigzag, Mole, Charger, Boss }
 
     /// <summary>
     /// How an enemy moves toward the ninja. One instance per enemy (it may keep state).
@@ -33,6 +33,7 @@ namespace NiniaPrototype
             MovementKind.Zigzag => new ZigzagMovement(),
             MovementKind.Mole => new MoleMovement(),
             MovementKind.Charger => new ChargerMovement(),
+            MovementKind.Boss => new BossMovement(),
             _ => new StraightMovement(),
         };
 
@@ -87,6 +88,8 @@ namespace NiniaPrototype
         public float emergeTime = 0.5f;
         public float surfaceTime = 3f;
         public float burrowTime = 0.3f;
+        /// <summary>Called each time the mole comes up.</summary>
+        public System.Action<ProtoEnemy> Emerged;
 
         enum State { Underground, Emerging, Surface, Burrowing }
         State state = State.Underground;
@@ -119,7 +122,11 @@ namespace NiniaPrototype
                     if ((pos - surfaceSpot).sqrMagnitude < 0.0001f) Enter(State.Emerging);
                     return pos;
                 case State.Emerging:
-                    if (timer >= emergeTime) Enter(State.Surface);
+                    if (timer >= emergeTime)
+                    {
+                        Enter(State.Surface);
+                        Emerged?.Invoke(e);
+                    }
                     return pos;
                 case State.Surface:
                     if (timer >= surfaceTime) Enter(State.Burrowing);
@@ -234,6 +241,66 @@ namespace NiniaPrototype
         {
             state = s;
             timer = 0f;
+        }
+    }
+
+    /// <summary>
+    /// The boss: three phases by HP, built from the other movements.
+    ///  1 (HP above 60%): walks and charges, like a slow, heavy charger.
+    ///  2 (60% to 30%): digs like a mole; every time it comes up it summons minions.
+    ///  3 (below 30%): enraged: charges from further away, with a short warning and a fast dash.
+    /// It only changes phase while it can be hit, so it never switches mid-dig.
+    /// </summary>
+    public class BossMovement : EnemyMovement
+    {
+        public float phase2At = 0.6f;
+        public float phase3At = 0.3f;
+        public int minionsPerEmerge = 2;
+        public int minionsOnRage = 3;
+
+        readonly ChargerMovement charge = new() { windupTime = 0.9f, dashSpeed = 8f, restTime = 1.5f, dashDamageMult = 1.5f };
+        readonly MoleMovement dig = new() { surfaceRadius = 2.6f, emergeTime = 0.8f, surfaceTime = 4f, undergroundSpeedMult = 2f };
+        readonly ChargerMovement rage = new() { windupTime = 0.45f, dashSpeed = 12f, restTime = 0.6f, chargeRange = 4.5f, dashDamageMult = 1.5f };
+        int phase = 1;
+
+        EnemyMovement Current => phase == 1 ? charge : phase == 2 ? dig : rage;
+        public override bool CanBeHit => Current.CanBeHit;
+        public override bool CanContactAttack => Current.CanContactAttack;
+        public override float MoundScale => Current.MoundScale;
+
+        public override void Attach(ProtoEnemy enemy)
+        {
+            charge.Attach(enemy);
+            rage.Attach(enemy);
+            dig.Emerged = e => Summon(e, minionsPerEmerge);
+        }
+
+        public override Vector2 Step(ProtoEnemy e, Vector2 pos, Vector2 target, float contact, float dt)
+        {
+            float hp = e.Hp / e.MaxHp;
+            int wanted = hp > phase2At ? 1 : hp > phase3At ? 2 : 3;
+            if (wanted > phase && Current.CanBeHit)
+            {
+                Current.Interrupt(e);
+                phase = wanted;
+                e.Game.FloatText(pos + Vector2.up * 1.6f, phase == 2 ? "IT DIGS IN!" : "ENRAGED!", new Color(1f, 0.4f, 0.9f), 30f);
+                e.Game.Shake(0.3f);
+                if (phase == 3) Summon(e, minionsOnRage);
+            }
+            return Current.Step(e, pos, target, contact, dt);
+        }
+
+        public override void Interrupt(ProtoEnemy e) => Current.Interrupt(e);
+
+        static void Summon(ProtoEnemy boss, int count)
+        {
+            ProtoGame game = boss.Game;
+            if (game.SummonType == null) return;
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 at = (Vector2)boss.transform.position + Random.insideUnitCircle.normalized * (boss.Radius + 0.8f);
+                game.Spawner.SpawnAt(game.SummonType, at);
+            }
         }
     }
 }

@@ -20,6 +20,7 @@ namespace NiniaPrototype
         public Sprite slimeSprite;
         public Sprite skeletonSprite;
         public Sprite sharkSprite;
+        public Sprite bossSprite;
 
         [Header("Camera")]
         [Tooltip("The camera zooms out until at least this much is visible left and right of the ninja.")]
@@ -48,6 +49,8 @@ namespace NiniaPrototype
         public bool IsOver => State == RunState.GameOver;
         public bool IsFighting => State == RunState.Fighting;
         public int Wave => Spawner.Wave;
+        /// <summary>What the boss summons.</summary>
+        public ProtoEnemyType SummonType { get; private set; }
 
         List<ProtoBuff> offeredBuffs = new();
         readonly Dictionary<ProtoBuff, int> buffCounts = new();
@@ -111,7 +114,9 @@ namespace NiniaPrototype
             PlayerInput.Tapped += Ninja.OnTap;
 
             Spawner = gameObject.AddComponent<ProtoSpawner>();
-            Spawner.Init(this, DefaultSpawnTable());
+            List<SpawnEntry> table = DefaultSpawnTable();
+            SummonType = table[0].type; // slime
+            Spawner.Init(this, table, BossType());
             BeginWave(1);
         }
 
@@ -144,6 +149,13 @@ namespace NiniaPrototype
             buffCounts[buff] = buffCounts.TryGetValue(buff, out int n) ? n + 1 : 1;
             BeginWave(Wave + 1);
         }
+
+        ProtoEnemyType BossType() => new()
+        {
+            name = "Boss", sprite = bossSprite, fallbackColor = new Color(0.7f, 0.3f, 0.9f), movement = MovementKind.Boss,
+            hp = 350f, speed = 0.7f, radius = 0.9f, spriteSize = 2.2f, contactDamage = 20f, attackInterval = 1.2f,
+            knockbackTaken = 0.2f, stunTaken = 0.4f, throwable = false, score = 300,
+        };
 
         List<SpawnEntry> DefaultSpawnTable() => new()
         {
@@ -336,7 +348,16 @@ namespace NiniaPrototype
             DrawWeaponBoxes(w, h);
 
             if (IsFighting && Time.time < waveBannerUntil)
-                GUI.Label(new Rect(0f, h * 0.3f, w, 60f), $"WAVE {Wave}", bigStyle);
+                GUI.Label(new Rect(0f, h * 0.3f, w, 60f), Spawner.IsBossWave ? $"WAVE {Wave}: BOSS" : $"WAVE {Wave}", bigStyle);
+
+            ProtoEnemy boss = Spawner.Boss;
+            if (boss != null && !boss.IsDead)
+            {
+                var bossRect = new Rect(w * 0.15f, HudHeight + 4f, w * 0.7f, 22f);
+                DrawRect(bossRect, new Color(0f, 0f, 0f, 0.6f));
+                DrawRect(new Rect(bossRect.x, bossRect.y, bossRect.width * Mathf.Clamp01(boss.Hp / boss.MaxHp), bossRect.height), new Color(0.7f, 0.3f, 0.9f));
+                GUI.Label(bossRect, "BOSS", labelStyleCentered);
+            }
 
             if (State == RunState.ChoosingBuff) DrawBuffChoice(w, h);
 

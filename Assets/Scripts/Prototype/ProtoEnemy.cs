@@ -22,6 +22,12 @@ namespace NiniaPrototype
         [Tooltip("Blocks normal strikes. Heavy strikes break it; thrown enemies go around it.")]
         public bool shield;
         public int score = 10;
+        [Tooltip("Multiplies knockback this enemy takes (bosses take little).")]
+        public float knockbackTaken = 1f;
+        [Tooltip("Multiplies stun this enemy takes.")]
+        public float stunTaken = 1f;
+        [Tooltip("Can be thrown (hit, then bend the swipe).")]
+        public bool throwable = true;
         public float spriteSize = 1.1f;
     }
 
@@ -178,7 +184,7 @@ namespace NiniaPrototype
             body.enabled = hpBack.enabled = hpFill.enabled = !hidden;
             shieldRenderer.enabled = HasShield && !hidden;
             mound.enabled = hidden;
-            if (hidden) mound.transform.localScale = Vector3.one * moundScale;
+            if (hidden) mound.transform.localScale = Vector3.one * (moundScale * Radius / 0.45f); // bigger enemy, bigger mound
 
             float fill = Mathf.Clamp01(Hp / MaxHp);
             hpFillTransform.localScale = new Vector3(0.8f * fill, 0.1f, 1f);
@@ -190,6 +196,8 @@ namespace NiniaPrototype
         {
             if (!CanBeHit) return false;
             Vector2 pos = transform.position;
+            knockDistance *= Type.knockbackTaken;
+            stun *= Type.stunTaken;
 
             if (HasShield && !breaksShield && !fromThrow)
             {
