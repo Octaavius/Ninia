@@ -13,6 +13,7 @@ namespace NiniaPrototype
         public float hits = 1f;
         public float reloadSpeed = 1f;
         public float heavyCooldown = 1f;
+        public float heavyChargeSpeed = 1f;
         public float throwCooldown = 1f;
         public float throwDamage = 1f;
         public float knockback = 1f;
@@ -38,6 +39,7 @@ namespace NiniaPrototype
             new() { name = "Deep Pockets", description = "+20% hits before reloading",           apply = n => n.Mods.hits *= 1.2f },
             new() { name = "Quick Hands",  description = "Reload 20% faster",                    apply = n => n.Mods.reloadSpeed *= 1.2f },
             new() { name = "Heavy Hitter", description = "Heavy strike cooldown -20%",           apply = n => n.Mods.heavyCooldown *= 0.8f },
+            new() { name = "Quick Charge", description = "Heavy strike charges 25% faster",      apply = n => n.Mods.heavyChargeSpeed *= 1.25f },
             new() { name = "Juggler",      description = "Throw cooldown -25%, throw damage +30%", apply = n => { n.Mods.throwCooldown *= 0.75f; n.Mods.throwDamage *= 1.3f; } },
             new() { name = "Shockwave",    description = "+30% knockback",                       apply = n => n.Mods.knockback *= 1.3f },
             new() { name = "Iron Body",    description = "+20 max HP and heal 20",               apply = n => { n.Mods.bonusHp += 20f; n.Heal(20f); } },

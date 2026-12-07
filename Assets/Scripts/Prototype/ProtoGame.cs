@@ -111,6 +111,7 @@ namespace NiniaPrototype
             Ninja = new GameObject("Ninja").AddComponent<ProtoNinja>();
             Ninja.Init(this);
             PlayerInput.Swiped += Ninja.OnSwipe;
+            PlayerInput.SwipeStarted += Ninja.OnSwipeStart;
             PlayerInput.Turned += Ninja.OnTurn;
             PlayerInput.Tapped += Ninja.OnTap;
 
@@ -338,10 +339,10 @@ namespace NiniaPrototype
 
             // Help, just above the weapon boxes, in the first wave only.
             if (Wave == 1) GUI.Label(new Rect(16f, h - WeaponBarHeight - 112f, w - 32f, 104f),
-                "Swipe any direction: strike · Tap: strike toward the tap (if ON)\n" +
-                "Hold still ~0.3s, drag to aim, release: heavy strike\n" +
-                "Hit, then bend the swipe 90° without lifting: throw (cyan ring)\n" +
-                "Next swipe same way: repeat · opposite: reverse\n" +
+                "Tap: strike toward the tap · Swipes work too\n" +
+                "Hold until the ring turns orange, release: heavy strike toward your finger (slide to aim)\n" +
+                "Press on an enemy in reach and drag sideways: throw it\n" +
+                "Next strike same way: repeat · opposite: reverse\n" +
                 "Each swing uses a hit; empty weapons reload. Switch is instant, tap the held one to reload" +
                 (Application.isMobilePlatform ? "" : " · PC: right-click = tap"),
                 smallStyle);

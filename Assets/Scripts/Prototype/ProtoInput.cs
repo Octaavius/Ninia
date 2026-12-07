@@ -4,16 +4,19 @@ using UnityEngine;
 namespace NiniaPrototype
 {
     /// <summary>
-    /// Reads one finger (or the mouse in the editor) and turns it into strikes:
-    ///  - swipe in any direction                       -> Swiped (normal strike)
-    ///  - hold still for heavyHoldTime, then drag      -> aim the heavy strike (IsAimingHeavy, AimDir: shown as a
-    ///                                                    preview), release -> Swiped with heavy = true.
-    ///                                                    Drag back to the start point and release to cancel.
+    /// Reads one finger (or the mouse in the editor) and turns it into strikes. Tap-first:
+    ///  - tap (released without moving, before heavyCommitTime) -> Tapped, with the tap's screen position
+    ///  - hold still for heavyCommitTime               -> the touch becomes a heavy strike: it charges until
+    ///                                                    HeavyReadyTime and aims at the finger (IsAimingHeavy,
+    ///                                                    AimDir via AimFromScreen: shown as a preview). Moving
+    ///                                                    only re-aims. Release when charged -> Swiped, heavy = true.
+    ///                                                    Release before that, or on the ninja: cancelled.
+    ///  - swipe in any direction                       -> SwipeStarted, with where the touch began (the ninja
+    ///                                                    decides: grab-and-throw an enemy, or a normal strike)
     ///  - after a swipe, change direction without
     ///    lifting the finger                           -> Turned (the ninja decides: throw or another strike).
     ///                                                    Can repeat, so zigzags chain strikes.
-    ///  - quick tap (released without moving)          -> Tapped, with the tap's screen position
-    ///  - short flick that never reached swipe length  -> Swiped on release
+    ///  - short flick that never reached swipe length  -> SwipeStarted on release
     ///  - right mouse button (Editor/PC only)          -> Tapped, even when tapToStrike is off
     /// </summary>
     public class ProtoInput : MonoBehaviour
@@ -24,13 +27,19 @@ namespace NiniaPrototype
         public float minFlickFraction = 0.035f;
         [Tooltip("How far the finger may drift while holding, as a fraction of the screen's short side.")]
         public float holdDeadzoneFraction = 0.025f;
-        [Tooltip("Seconds to hold still before a swipe becomes a heavy strike.")]
-        public float heavyHoldTime = 0.3f;
+        [Tooltip("Seconds to hold still before the touch turns into a heavy strike. Releasing earlier is a tap.")]
+        public float heavyCommitTime = 0.15f;
+        [Tooltip("Seconds of charging (from the start of the touch) before the heavy strike can be released, " +
+                 "before buffs. (Renamed from heavyHoldTime on purpose, so old scenes pick up the new default.)")]
+        public float heavyChargeTime = 0.7f;
+
+        /// <summary>Charge speed multiplier from buffs, set by the ninja.</summary>
+        [NonSerialized] public float ChargeSpeed = 1f;
+        /// <summary>Seconds from the start of the touch until the heavy strike is ready, with buffs.</summary>
+        public float HeavyReadyTime => Mathf.Max(heavyCommitTime, heavyChargeTime / Mathf.Max(0.01f, ChargeSpeed));
 
         [Header("Tap strike (strike toward where you tap)")]
         public bool tapToStrike = true;
-        [Tooltip("A press released within this many seconds without moving counts as a tap.")]
-        public float maxTapTime = 0.25f;
 
         [Header("Direction change without lifting")]
         [Tooltip("Length of the new part, as a fraction of the screen's short side.")]
@@ -38,8 +47,11 @@ namespace NiniaPrototype
         [Tooltip("Smaller direction changes are treated as the same swipe curving.")]
         public float minTurnAngle = 35f;
 
-        /// <summary>Normalized direction (screen space equals world space for this camera) and whether it is heavy.</summary>
+        /// <summary>Normalized direction (screen space equals world space for this camera) and whether it is heavy.
+        /// Only fired for heavy strikes; normal swipes come as SwipeStarted.</summary>
         public event Action<Vector2, bool> Swiped;
+        /// <summary>First swipe of a touch: screen position where the touch began, and the normalized direction.</summary>
+        public event Action<Vector2, Vector2> SwipeStarted;
         /// <summary>Previous direction and the new one, after the finger changed direction without lifting.</summary>
         public event Action<Vector2, Vector2> Turned;
         /// <summary>Screen position of a quick tap. Fires on release, only when tapToStrike is on.</summary>
@@ -52,23 +64,25 @@ namespace NiniaPrototype
 
         /// <summary>Asked every frame while the finger holds still; heavy-strike charge only builds while it returns true.</summary>
         [NonSerialized] public Func<bool> CanCharge;
+        /// <summary>Turns a screen position into the heavy strike's direction, or null when it's too close to aim
+        /// (on the ninja). Set by the ninja.</summary>
+        [NonSerialized] public Func<Vector2, Vector2?> AimFromScreen;
 
         public bool IsPressed { get; private set; }
-        public bool IsHoldingStill => IsPressed && !moved;
-        /// <summary>How long the finger has held still (used for taps).</summary>
-        public float HoldTime { get; private set; }
         /// <summary>Hold time that counts toward the heavy strike: only while CanCharge allows it.</summary>
         public float ChargeTime { get; private set; }
-        public float HeavyCharge01 => heavyHoldTime <= 0f ? 1f : Mathf.Clamp01(ChargeTime / heavyHoldTime);
         /// <summary>Goes up by one with every new touch, so others can tell which touch a swipe came from.</summary>
         public int TouchId { get; private set; }
-        /// <summary>A charged heavy strike is being aimed: it fires toward AimDir on release.</summary>
+        /// <summary>The touch has turned into a heavy strike (charging or charged): moving it aims, it never swipes.</summary>
+        public bool IsChargingHeavy => IsPressed && heavyCommitted;
+        public bool IsHeavyReady => ChargeTime >= HeavyReadyTime;
+        /// <summary>A heavy strike is being aimed at AimDir; it fires on release if IsHeavyReady.</summary>
         public bool IsAimingHeavy { get; private set; }
         public Vector2 AimDir { get; private set; }
 
         Vector2 startPos;
         bool moved;
-        bool heavyArmed;
+        bool heavyCommitted;
         bool swipeDone;
         Vector2 lastDir;
         Vector2 pivot;      // furthest point along lastDir: where a direction change starts
@@ -94,9 +108,8 @@ namespace NiniaPrototype
                     TouchId++;
                     startPos = pos;
                     moved = false;
-                    heavyArmed = false;
+                    heavyCommitted = false;
                     swipeDone = false;
-                    HoldTime = 0f;
                     ChargeTime = 0f;
                     IsAimingHeavy = false;
                     break;
@@ -108,17 +121,18 @@ namespace NiniaPrototype
                     Track(pos);
                     float shortSide = Mathf.Min(Screen.width, Screen.height);
                     Vector2 delta = pos - startPos;
-                    if (moved && heavyArmed)
+                    if (heavyCommitted)
                     {
-                        if (IsAimingHeavy) Swiped?.Invoke(AimDir, true); // heavy strike fires on release
+                        // Heavy strike fires on release once charged; released early or on the ninja: cancelled.
+                        if (IsAimingHeavy && IsHeavyReady) Swiped?.Invoke(AimDir, true);
                     }
                     else if (!moved)
                     {
-                        if (tapToStrike && HoldTime <= maxTapTime) Tapped?.Invoke(startPos);
+                        if (tapToStrike) Tapped?.Invoke(startPos);
                     }
                     else if (!swipeDone && delta.magnitude >= minFlickFraction * shortSide)
                     {
-                        Swiped?.Invoke(delta.normalized, false); // short flick
+                        SwipeStarted?.Invoke(startPos, delta.normalized); // short flick
                     }
                     IsPressed = false;
                     IsAimingHeavy = false;
@@ -131,27 +145,29 @@ namespace NiniaPrototype
             float shortSide = Mathf.Min(Screen.width, Screen.height);
             Vector2 delta = pos - startPos;
 
+            if (heavyCommitted)
+            {
+                if (CanCharge == null || CanCharge()) ChargeTime += Time.unscaledDeltaTime;
+                UpdateAim(pos); // moving the finger only re-aims
+                return;
+            }
+
             if (!moved)
             {
                 if (delta.magnitude > holdDeadzoneFraction * shortSide)
                 {
                     moved = true;
-                    heavyArmed = ChargeTime >= heavyHoldTime;
                 }
                 else
                 {
-                    HoldTime += Time.unscaledDeltaTime;
                     if (CanCharge == null || CanCharge()) ChargeTime += Time.unscaledDeltaTime;
+                    if (ChargeTime >= heavyCommitTime)
+                    {
+                        heavyCommitted = true;
+                        UpdateAim(pos);
+                    }
                     return;
                 }
-            }
-
-            if (heavyArmed)
-            {
-                // Aiming: no strike yet. Too close to the start point means no direction (release cancels).
-                IsAimingHeavy = delta.magnitude >= minFlickFraction * shortSide;
-                if (IsAimingHeavy) AimDir = delta.normalized;
-                return;
             }
 
             if (!swipeDone)
@@ -160,7 +176,7 @@ namespace NiniaPrototype
                 {
                     swipeDone = true;
                     StartSegment(delta.normalized, pos);
-                    Swiped?.Invoke(lastDir, false);
+                    SwipeStarted?.Invoke(startPos, lastDir);
                 }
                 return;
             }
@@ -180,6 +196,13 @@ namespace NiniaPrototype
             Vector2 previous = lastDir;
             StartSegment(bend.normalized, pos);
             Turned?.Invoke(previous, lastDir);
+        }
+
+        void UpdateAim(Vector2 pos)
+        {
+            Vector2? dir = AimFromScreen?.Invoke(pos);
+            IsAimingHeavy = dir.HasValue;
+            if (dir.HasValue) AimDir = dir.Value;
         }
 
         void StartSegment(Vector2 dir, Vector2 pos)

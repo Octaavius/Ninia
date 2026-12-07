@@ -10,13 +10,16 @@ namespace NiniaPrototype
     /// Normal strikes have no cooldown. Weapons work like guns instead: each swing uses one of the weapon's
     /// hits (heavy: heavyHitCost). Empty -> it reloads for its reloadTime and can't strike meanwhile.
     /// Switching is instant and weapons not held reload in the background, so switching beats waiting.
-    /// Heavy strike: hold still to charge, drag to aim (a preview shows where it will hit), release to strike.
+    /// Heavy strike: hold still briefly and the touch turns into a heavy strike: it charges and aims at the
+    /// finger (a preview shows where it will hit; slide to re-aim). Release once charged to strike; release
+    /// earlier or on the ninja to cancel.
     /// Hits everything in the area (ignores the weapon's target limit),
     /// more damage, knockback, stun and shield breaking. It has a cooldown (charging only starts once it is
     /// over) and a short pause afterwards with no normal strikes.
-    /// Throw: hit an enemy, then bend the swipe about 90 degrees without lifting the finger. Swings that
-    /// enemy around you and flings it into the others. Has its own cooldown; while the finger is still
-    /// down after a hit, a cyan ring marks the enemy the bend would throw.
+    /// Throw, two ways, sharing one cooldown. Swings the enemy around you and flings it into the others:
+    ///  - grab: press on an enemy in reach and drag sideways (around the ninja)
+    ///  - hit an enemy, then bend the swipe about 90 degrees without lifting the finger; while the finger is
+    ///    still down after a hit, a cyan ring marks the enemy the bend would throw.
     /// Any other direction change without lifting is a new strike, so zigzags chain strikes.
     /// Combos (next strike within comboWindow after a strike that hit something):
     ///  - same direction again   -> "Repeat", damage grows with each repeat
@@ -59,8 +62,6 @@ namespace NiniaPrototype
         public float heavyCooldown = 2f;
         [Tooltip("No normal strikes for this long after a heavy strike: its drawback.")]
         public float heavyPause = 0.3f;
-        [Tooltip("The charge ring stays hidden this long, then fades in, so quick swipes don't flash it.")]
-        public float chargeRingDelay = 0.15f;
 
         [Header("Combos")]
         public float comboWindow = 0.8f;
@@ -75,6 +76,12 @@ namespace NiniaPrototype
         [Tooltip("A direction change between these angles (degrees) throws, if a throw is possible; otherwise it strikes.")]
         public float throwMinAngle = 55f;
         public float throwMaxAngle = 125f;
+        [Tooltip("Grab-throw: a press this far (world units) outside an enemy's body still grabs it.")]
+        public float grabPadding = 0.35f;
+        [Tooltip("Grab-throw: the drag must be at least this many degrees away from straight out or straight in.")]
+        public float grabMinAngle = 45f;
+        [Tooltip("Releasing a heavy strike this close to the ninja's edge cancels it.")]
+        public float heavyCancelPadding = 0.3f;
         [Tooltip("Strikes from bending one swipe without lifting the finger (the first swipe not counted). " +
                  "More bends only show a grey slash, so circling the finger can't strike endlessly. Throws don't count.")]
         [Min(0)] public int maxChainedStrikes = 2;
@@ -166,6 +173,7 @@ namespace NiniaPrototype
             }
             ring.enabled = false;
             g.PlayerInput.CanCharge = () => HeavyCooldownLeft <= 0f; // no charging during the heavy cooldown
+            g.PlayerInput.AimFromScreen = HeavyAimAt;
 
             // Marks the enemy a 90-degree swipe would throw. Lives in world space and follows that enemy.
             throwMarker = new GameObject("ThrowMarker").AddComponent<LineRenderer>();
@@ -234,6 +242,7 @@ namespace NiniaPrototype
                 swipeTouchId = bufferedTouchId;
                 NormalStrike(bufferedDir);
             }
+            game.PlayerInput.ChargeSpeed = Mods.heavyChargeSpeed;
             UpdateReloads();
             UpdateChargeRing();
             UpdateThrowMarker();
@@ -290,21 +299,26 @@ namespace NiniaPrototype
             bool show = game.IsFighting && input.IsAimingHeavy && HeavyCooldownLeft <= 0f;
             heavyPreview.enabled = show;
             if (!show) return;
-            Color c = IsReloading(weaponIndex) ? new Color(0.5f, 0.5f, 0.5f) : new Color(1f, 0.55f, 0.1f);
-            ProtoFx.FillWedge(heavyPreviewMesh, input.AimDir, ArcOf(Weapon), RangeOf(Weapon) * heavyRangeMult, c, 0.3f);
+            // Faint yellow while charging (releasing now cancels), orange once ready, grey if the weapon is empty.
+            Color c = IsReloading(weaponIndex) ? new Color(0.5f, 0.5f, 0.5f)
+                : input.IsHeavyReady ? new Color(1f, 0.55f, 0.1f)
+                : new Color(1f, 0.9f, 0.3f, 0.45f);
+            ProtoFx.FillWedge(heavyPreviewMesh, input.AimDir, ArcOf(Weapon), RangeOf(Weapon) * heavyRangeMult, c,
+                input.IsHeavyReady ? 0.3f : 0.15f);
         }
 
         void UpdateChargeRing()
         {
             ProtoInput input = game.PlayerInput;
-            bool show = game.IsFighting && input.IsHoldingStill && HeavyCooldownLeft <= 0f && input.ChargeTime >= chargeRingDelay;
+            // Appears when the touch turns into a heavy strike (heavyCommitTime), so quick taps don't flash it.
+            bool show = game.IsFighting && input.IsChargingHeavy && HeavyCooldownLeft <= 0f;
             ring.enabled = show;
             if (!show) return;
 
-            bool ready = input.HeavyCharge01 >= 1f;
+            bool ready = input.IsHeavyReady;
             // 0 when the ring first appears, 1 when the heavy strike is ready: starts fully transparent.
-            float fade = input.heavyHoldTime > chargeRingDelay
-                ? Mathf.InverseLerp(chargeRingDelay, input.heavyHoldTime, input.ChargeTime)
+            float fade = input.HeavyReadyTime > input.heavyCommitTime
+                ? Mathf.InverseLerp(input.heavyCommitTime, input.HeavyReadyTime, input.ChargeTime)
                 : 1f;
             Color c = ready ? new Color(1f, 0.55f, 0.1f) : new Color(1f, 0.9f, 0.3f, 0.8f * fade);
             ring.startColor = ring.endColor = c;
@@ -460,6 +474,58 @@ namespace NiniaPrototype
             lastStrikeHit = hits.Count > 0;
             lastPrimary = primary;
             lastStrikeTouchId = swipeTouchId;
+        }
+
+        /// <summary>Heavy strike direction toward a finger at this screen position; null on the ninja (release cancels).</summary>
+        Vector2? HeavyAimAt(Vector2 screenPos)
+        {
+            Vector2 to = game.ScreenToWorld(screenPos) - (Vector2)transform.position;
+            return to.magnitude < radius + heavyCancelPadding ? (Vector2?)null : to.normalized;
+        }
+
+        /// <summary>
+        /// First swipe of a touch. Starting on an enemy in reach and dragging sideways (around the ninja)
+        /// grabs and throws it, if a throw is ready. Anything else is a normal strike in the swipe's direction.
+        /// </summary>
+        public void OnSwipeStart(Vector2 startScreen, Vector2 dir)
+        {
+            if (!game.IsFighting) return;
+            ProtoEnemy grabbed = GrabTarget(startScreen);
+            if (grabbed != null)
+            {
+                Vector2 radial = ((Vector2)grabbed.transform.position - (Vector2)transform.position).normalized;
+                float angle = Vector2.Angle(radial, dir);
+                if (angle >= grabMinAngle && angle <= 180f - grabMinAngle)
+                {
+                    swipeTouchId = game.PlayerInput.TouchId;
+                    Throw(grabbed, Mathf.Sign(radial.x * dir.y - radial.y * dir.x)); // + is counter-clockwise
+                    repeatSteps = 0;
+                    return;
+                }
+            }
+            OnSwipe(dir, false);
+        }
+
+        /// <summary>The throwable enemy under this screen position and within the weapon's reach, or null.</summary>
+        ProtoEnemy GrabTarget(Vector2 screenPos)
+        {
+            if (ThrowCooldownLeft > 0f) return null;
+            Vector2 world = game.ScreenToWorld(screenPos);
+            Vector2 origin = transform.position;
+            float reach = RangeOf(Weapon) + hitRangePadding;
+            ProtoEnemy best = null;
+            float bestDist = float.MaxValue;
+            foreach (ProtoEnemy e in game.Enemies)
+            {
+                if (!e.CanBeHit || e.IsSwinging || !e.Type.throwable) continue;
+                Vector2 pos = e.transform.position;
+                float dist = Vector2.Distance(pos, world);
+                if (dist > e.Radius + grabPadding || dist >= bestDist) continue;
+                if (Vector2.Distance(pos, origin) - e.Radius > reach) continue;
+                best = e;
+                bestDist = dist;
+            }
+            return best;
         }
 
         /// <summary>Quick tap: strike toward the tapped point, exactly like a swipe in that direction.</summary>

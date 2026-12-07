@@ -59,6 +59,16 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
   - Hit feedback: hitstop, screen shake, damage numbers.
 
 ### Changed
+- 2026-12-07 — Prototype: tap-first controls, from phone testing (swiping in every direction is awkward on a
+  small screen). Swipes still work.
+  - Heavy strike: hold still for 0.15 s (`heavyCommitTime`) and the touch turns into a heavy strike: the
+    ring and a faint preview appear, moving the finger only aims (at the finger), never swipes. When the ring
+    turns orange (0.7 s, was 0.35 s; field renamed to `heavyChargeTime` so existing scenes get the new value)
+    it's ready; release to strike. Releasing earlier, or on the ninja, cancels.
+    A press released before 0.15 s is a tap (`maxTapTime` and `chargeRingDelay` removed).
+  - Grab-throw: press on an enemy within reach and drag sideways to throw it. The old way (hit, then bend
+    the swipe) still works; both share the throw cooldown.
+  - New buff "Quick Charge": the heavy strike charges 25% faster (stacks).
 - 2026-12-06 — Android Resolver (External Dependency Manager) auto-resolution turned off in
   `ProjectSettings/GvhProjectSettings.xml`. On switching to Android it deleted the ads SDK's libraries in
   `Assets/Plugins/Android`, then failed to download them again and hung Unity. Resolve by hand

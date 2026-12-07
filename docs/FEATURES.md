@@ -11,11 +11,12 @@ the player has to learn without a good reason.
 ## Features (in the prototype)
 
 ### Combat
-- Strike in any direction: swipe, tap toward a spot, or right-click on PC.
+- Tap-first: tap to strike toward a spot (right-click on PC). Swipes in any direction also strike.
 - The hit area is a wedge set by the weapon; a ring shows the weapon's reach.
-- Heavy strike: hold still to charge, drag to aim with a preview, release. Hits everything in the area, breaks
-  shields, stuns, knocks back. Has a cooldown.
-- Throw: hit an enemy, then bend the swipe about 90° without lifting. Flings it into others. Has a cooldown.
+- Heavy strike: hold still briefly and it starts charging; it aims at your finger with a preview. Release once
+  charged to strike; release earlier or on the ninja to cancel. Hits everything in the area, breaks shields, stuns, knocks back. Has a cooldown.
+- Throw: press on an enemy in reach and drag sideways, or hit an enemy and bend the swipe about 90° without
+  lifting. Flings it into others. Has a cooldown.
 - Chained strikes: bending a swipe strikes again, at most 2 times per touch.
 - Combos: repeat the same direction for growing damage, or reverse for bonus damage.
 - Knockback groups enemies toward the middle of the strike.
@@ -36,21 +37,19 @@ the player has to learn without a good reason.
 
 ### Run structure (roguelike)
 - Waves that grow in size, speed and enemy HP.
-- After each wave, pick 1 of 3 buffs (11 buffs, they stack).
+- After each wave, pick 1 of 3 buffs (12 buffs, they stack).
 
 ### Tools
 - Editor: N skips a wave.
 - Menu: build and install on the phone.
 
 ## Planned (in order)
-1. Tap-first controls. Tap strikes; hold and release does a heavy strike toward the finger; throw by tap
-   and drag. Swipes keep working. *(From phone testing: swiping in any direction is awkward on a small screen.)*
-2. Gentler difficulty curve, so a decent run lasts 10–15 waves.
-3. Coins and saving: coins kept between runs, one versioned JSON save file.
-4. Rare golden enemy: runs away instead of attacking; catch it for coins.
-5. Bestiary: a list of every enemy type you've defeated, with kill counts. Undefeated ones show as "???".
-6. Unlocks screen: spend coins on weapons, skins and starting buffs.
-7. Achievements, e.g. reach wave 10, kill a boss, throw 50 enemies. They give coins or unlocks.
+1. Gentler difficulty curve, so a decent run lasts 10–15 waves.
+2. Coins and saving: coins kept between runs, one versioned JSON save file.
+3. Rare golden enemy: runs away instead of attacking; catch it for coins.
+4. Bestiary: a list of every enemy type you've defeated, with kill counts. Undefeated ones show as "???".
+5. Unlocks screen: spend coins on weapons, skins and starting buffs.
+6. Achievements, e.g. reach wave 10, kill a boss, throw 50 enemies. They give coins or unlocks.
 
 ## Ideas (not decided)
 
