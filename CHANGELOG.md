@@ -8,6 +8,13 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
 ## [Unreleased]
 
 ### Added
+- 2026-12-06 — `docs/FEATURES.md`: what the prototype has, the planned features in order, and a backlog of
+  ideas to filter, including a bestiary of defeated enemies.
+- 2026-12-06 — Prototype: menu **Ninia → Build Prototype APK** and **Build and Run Prototype on Phone**:
+  a development APK with only the prototype scene, in `Builds/` (not committed). It installs as a separate app,
+  "Ninia Prototype" (`com.TheBestCompany.Ninia.prototype`), next to the original game. Project settings and the
+  scene list are not changed. The screen no longer dims during play. Build and Run installs with adb itself,
+  because Unity 2022.3.35's own Build and Run crashes (FormatException) on phones with newer Android versions.
 - 2026-12-06 — Prototype: boss every 5th wave, alone (only the slimes it summons; `bossWaveEnemyFraction` adds normal enemies). Big, takes little knockback
   and stun, can't be thrown, has an HP bar at the top. Three phases by HP: charges like a heavy charger;
   below 60% digs like a mole and summons 2 slimes each time it comes up; below 30% enraged, with quick,
@@ -52,6 +59,10 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
   - Hit feedback: hitstop, screen shake, damage numbers.
 
 ### Changed
+- 2026-12-06 — Android Resolver (External Dependency Manager) auto-resolution turned off in
+  `ProjectSettings/GvhProjectSettings.xml`. On switching to Android it deleted the ads SDK's libraries in
+  `Assets/Plugins/Android`, then failed to download them again and hung Unity. Resolve by hand
+  (Assets → External Dependency Manager → Android Resolver → Resolve) when the ads SDK is actually used.
 - 2026-12-06 — Prototype: the heavy strike fires on release. Hold still to charge, drag to aim (an orange
   preview shows exactly where it will hit), release to strike; drag back to the start point and release to cancel.
 - 2026-12-06 — Prototype: harder, from play-testing ("too easy"): enemies have about 50% more HP, are faster

@@ -87,6 +87,7 @@ namespace NiniaPrototype
         {
             Instance = this;
             Application.targetFrameRate = 60;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep; // the phone shouldn't dim during a fight
             Time.timeScale = 1f;
 
             SpriteMaterial = new Material(Shader.Find("Sprites/Default"));

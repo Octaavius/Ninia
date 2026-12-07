@@ -18,15 +18,20 @@
 
 ## Current focus
 Making combat fun, using the combat prototype, before any work on art, UI, monetization or events.
+Features, the plan and the idea backlog: `docs/FEATURES.md`. Add new ideas from the user to its Ideas list;
+when a feature is done, move it to Features.
 
 ## Structure
 - `Assets/Scripts/Prototype/` — combat prototype, self-contained (namespace `NiniaPrototype`).
   Scene `Assets/Scenes/CombatPrototype.unity`, created by the menu **Ninia → Create Combat Prototype Scene**.
   Everything is built from code; tuning values are public fields so they show in the Inspector.
+  Phone test build: menu **Ninia → Build Prototype APK** (or **Build and Run Prototype on Phone**), output in `Builds/`.
 - `Assets/Scripts/Game/`, `Main menu/`, `Global/`, `Animations/` — the original game
   (scenes `MainMenu`, `Monsters`, `Pillows`). Not yet changed since the restart.
 - Third-party, do not modify: `Assets/LeanTween/`, `Assets/TextMesh Pro/`, `Assets/Plugins/`,
   `Assets/LevelPlay/`, `Assets/MobileDependencyResolver/`. The LevelPlay/IronSource ads SDK is not used in code yet.
+  Android Resolver auto-resolution is off on purpose (it deleted `Assets/Plugins/Android` and hung Unity);
+  if those libraries show as deleted in git, restore them with `git checkout -- Assets/Plugins/Android`.
 
 ## Rules for editing
 - Do NOT edit `.unity`, `.prefab`, `.asset` or `.meta` YAML by hand unless asked — say what to change in the Editor
