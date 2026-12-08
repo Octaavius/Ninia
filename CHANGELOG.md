@@ -8,6 +8,13 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
 ## [Unreleased]
 
 ### Added
+- 2026-12-08 — Prototype: two ranged weapons that fire projectiles (`ProtoProjectile.cs`). A projectile flies
+  at its own speed, so moving targets need leading. Ranged weapons have no heavy strike and no range ring.
+  - Staff: 3 slow bolts (speed 5) that do no damage but put the enemy to sleep for 4 s: it stops moving and
+    attacking until the time runs out or it takes damage. Reload 6 s.
+  - Sniper: 1 fast shot (speed 28), 150 damage, breaks shields. Reload 30 s; switch weapons meanwhile.
+- 2026-12-08 — `docs/FEATURES.md`: ideas to keep controls simple: a 2–3 weapon loadout per run, and only one
+  throw method.
 - 2026-12-06 — `docs/FEATURES.md`: what the prototype has, the planned features in order, and a backlog of
   ideas to filter, including a bestiary of defeated enemies.
 - 2026-12-06 — Prototype: menu **Ninia → Build Prototype APK** and **Build and Run Prototype on Phone**:

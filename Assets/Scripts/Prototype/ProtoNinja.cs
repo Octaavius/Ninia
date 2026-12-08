@@ -10,6 +10,8 @@ namespace NiniaPrototype
     /// Normal strikes have no cooldown. Weapons work like guns instead: each swing uses one of the weapon's
     /// hits (heavy: heavyHitCost). Empty -> it reloads for its reloadTime and can't strike meanwhile.
     /// Switching is instant and weapons not held reload in the background, so switching beats waiting.
+    /// Ranged weapons (Staff, Sniper) fire a projectile instead (ProtoProjectile): it flies at its own speed, so
+    /// moving targets need leading. They have no heavy strike.
     /// Heavy strike: hold still briefly and the touch turns into a heavy strike: it charges and aims at the
     /// finger (a preview shows where it will hit; slide to re-aim). Release once charged to strike; release
     /// earlier or on the ninja to cancel.
@@ -35,7 +37,7 @@ namespace NiniaPrototype
         public float radius = 0.5f;
         public float spriteSize = 1.4f;
 
-        [Header("Weapons (boxes at the bottom or keys 1-4 to switch)")]
+        [Header("Weapons (boxes at the bottom or keys 1-6 to switch)")]
         public StrikeShape[] weapons = StrikeShape.Defaults();
         public int weaponIndex;
         [Tooltip("Hits a heavy strike uses (a normal strike uses 1).")]
@@ -80,6 +82,8 @@ namespace NiniaPrototype
         public float grabPadding = 0.35f;
         [Tooltip("Grab-throw: the drag must be at least this many degrees away from straight out or straight in.")]
         public float grabMinAngle = 45f;
+        [Tooltip("Grab-throw reach while holding a ranged weapon (melee weapons use their own range).")]
+        public float rangedGrabReach = 2.6f;
         [Tooltip("Releasing a heavy strike this close to the ninja's edge cancels it.")]
         public float heavyCancelPadding = 0.3f;
         [Tooltip("Strikes from bending one swipe without lifting the finger (the first swipe not counted). " +
@@ -172,7 +176,8 @@ namespace NiniaPrototype
                 ring.SetPosition(i, new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * (radius + 0.45f));
             }
             ring.enabled = false;
-            g.PlayerInput.CanCharge = () => HeavyCooldownLeft <= 0f; // no charging during the heavy cooldown
+            // No charging during the heavy cooldown, and ranged weapons have no heavy strike.
+            g.PlayerInput.CanCharge = () => HeavyCooldownLeft <= 0f && !Weapon.IsRanged;
             g.PlayerInput.AimFromScreen = HeavyAimAt;
 
             // Marks the enemy a 90-degree swipe would throw. Lives in world space and follows that enemy.
@@ -278,6 +283,8 @@ namespace NiniaPrototype
 
         void UpdateRangeRing()
         {
+            rangeRing.enabled = !Weapon.IsRanged; // a ranged weapon's reach is most of the screen
+            if (Weapon.IsRanged) return;
             float r = RangeOf(Weapon);
             if (!Mathf.Approximately(r, rangeRingRadius))
             {
@@ -348,7 +355,7 @@ namespace NiniaPrototype
             if (!game.IsFighting) return;
             swipeTouchId = game.PlayerInput.TouchId;
 
-            if (heavy && HeavyCooldownLeft > 0f) heavy = false; // not ready: falls back to a normal strike
+            if (heavy && (HeavyCooldownLeft > 0f || Weapon.IsRanged)) heavy = false; // falls back to a normal strike
 
             if (heavy)
             {
@@ -430,6 +437,12 @@ namespace NiniaPrototype
                 return;
             }
 
+            if (w.IsRanged)
+            {
+                Shoot(w, dir, mult);
+                return;
+            }
+
             int maxTargets = heavy ? 0 : w.maxTargets; // heavy strikes hit everything in the area
             float hitArc = arc >= 360f ? 360f : arc + 2f * hitArcPadding;
             List<ProtoEnemy> hits = FindTargets(origin, dir, hitArc, range + hitRangePadding, maxTargets);
@@ -476,6 +489,25 @@ namespace NiniaPrototype
             lastStrikeTouchId = swipeTouchId;
         }
 
+        /// <summary>Ranged weapon: fires a projectile (ProtoProjectile) and uses a hit. Combos still multiply damage.</summary>
+        void Shoot(StrikeShape w, Vector2 dir, float mult)
+        {
+            Vector2 origin = (Vector2)transform.position + dir * radius;
+            ProtoProjectile.Fire(game, origin, dir, w, w.damage * Mods.damage * mult, RangeOf(w));
+
+            hitsLeft[weaponIndex] = Mathf.Max(0, hitsLeft[weaponIndex] - 1);
+            if (hitsLeft[weaponIndex] == 0)
+                game.FloatText((Vector2)transform.position + Vector2.up * 1.2f, $"{w.name}: RELOAD", new Color(0.6f, 0.8f, 1f), 24f);
+            nextStrikeAt = Time.time + w.cooldown;
+
+            // A shot never "hits" at once: no combo or throw follows from it.
+            lastStrikeDir = dir;
+            lastStrikeTime = Time.time;
+            lastStrikeHit = false;
+            lastPrimary = null;
+            lastStrikeTouchId = swipeTouchId;
+        }
+
         /// <summary>Heavy strike direction toward a finger at this screen position; null on the ninja (release cancels).</summary>
         Vector2? HeavyAimAt(Vector2 screenPos)
         {
@@ -512,7 +544,7 @@ namespace NiniaPrototype
             if (ThrowCooldownLeft > 0f) return null;
             Vector2 world = game.ScreenToWorld(screenPos);
             Vector2 origin = transform.position;
-            float reach = RangeOf(Weapon) + hitRangePadding;
+            float reach = (Weapon.IsRanged ? rangedGrabReach : RangeOf(Weapon)) + hitRangePadding;
             ProtoEnemy best = null;
             float bestDist = float.MaxValue;
             foreach (ProtoEnemy e in game.Enemies)

@@ -54,6 +54,8 @@ namespace NiniaPrototype
         /// <summary>False while the enemy can't be hit, e.g. a mole underground.</summary>
         public bool CanBeHit => !IsDead && movement.CanBeHit;
         public ProtoGame Game => game;
+        /// <summary>Asleep: doesn't move or attack until the time runs out or it takes damage.</summary>
+        public bool IsAsleep => Time.time < sleepUntil;
 
         ProtoGame game;
         SpriteRenderer body, shieldRenderer, hpBack, hpFill, mound;
@@ -61,6 +63,7 @@ namespace NiniaPrototype
         Transform hpFillTransform;
         Vector2 knockVelocity;
         float stunUntil;
+        float sleepUntil;
         float nextAttackAt;
         bool inContact;
         float flash;
@@ -137,7 +140,7 @@ namespace NiniaPrototype
             float dist = toNinja.magnitude;
             float contact = Radius + game.Ninja.radius;
 
-            if (Time.time >= stunUntil && knockVelocity.sqrMagnitude < 0.01f)
+            if (Time.time >= stunUntil && !IsAsleep && knockVelocity.sqrMagnitude < 0.01f)
             {
                 pos = movement.Step(this, pos, ninjaPos, contact, dt);
                 dist = (ninjaPos - pos).magnitude;
@@ -185,6 +188,7 @@ namespace NiniaPrototype
             flash = Mathf.MoveTowards(flash, 0f, Time.unscaledDeltaTime * 6f);
             Color baseColor = Type.sprite != null ? Type.tint : Type.fallbackColor;
             if (Time.time < stunUntil) baseColor *= new Color(0.75f, 0.75f, 1f);
+            if (IsAsleep) baseColor *= new Color(0.55f, 0.5f, 1f, 0.8f);
             body.color = Color.Lerp(baseColor, flashColor, flash);
 
             float moundScale = movement.MoundScale;
@@ -223,6 +227,7 @@ namespace NiniaPrototype
             }
 
             Hp -= damage;
+            if (damage > 0f) sleepUntil = 0f; // damage wakes it up
             AddKnock(direction, knockDistance);
             stunUntil = Mathf.Max(stunUntil, Time.time + stun);
             Flash(Color.white);
@@ -234,6 +239,14 @@ namespace NiniaPrototype
                 return true;
             }
             return false;
+        }
+
+        /// <summary>Falls asleep for this long (shortened by stunTaken); damage wakes it up.</summary>
+        public void Sleep(float duration)
+        {
+            if (IsDead) return;
+            sleepUntil = Mathf.Max(sleepUntil, Time.time + duration * Type.stunTaken);
+            game.FloatText((Vector2)transform.position + Vector2.up * 0.6f, "Zzz", new Color(0.75f, 0.7f, 1f), 22f);
         }
 
         void AddKnock(Vector2 direction, float distance)

@@ -28,7 +28,10 @@ the player has to learn without a good reason.
 - Hit feel: hitstop, screen shake, damage numbers.
 
 ### Weapons
-- Four weapons, switched with boxes at the bottom: Sword, Sweep, Spear, Whirlwind.
+- Six weapons, switched with boxes at the bottom: Sword, Sweep, Spear, Whirlwind (melee), Staff and Sniper
+  (ranged: a projectile with its own speed, so you lead moving targets).
+  - Staff: 3 sleep bolts; a sleeping enemy stops until the time runs out or it takes damage.
+  - Sniper: one huge shot that breaks shields, then a 30 s reload.
 - Gun-style hits and reload. Weapons you aren't holding reload in the background; tap the held one to reload it.
 
 ### Enemies
@@ -94,6 +97,10 @@ the player has to learn without a good reason.
 - More bosses.
 
 ### Controls and settings
+- Weapon loadout: take 2–3 weapons into a run (chosen at the start or found during it) instead of all six.
+  Fewer boxes on a small screen and less switching mid-fight; the rest stay as unlockable content.
+- Keep only one throw method (grab and drag sideways, or hit then bend the swipe), and maybe drop chained
+  strikes from bending. Fewer controls for one thumb.
 - Setting to hide the range ring.
 - Setting to switch off swipe strikes (tap only) or tap strikes.
 
