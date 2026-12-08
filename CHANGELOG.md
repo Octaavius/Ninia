@@ -59,6 +59,33 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
   - Hit feedback: hitstop, screen shake, damage numbers.
 
 ### Changed
+- 2026-12-08 — Prototype: strong buffs. Each buff offered after a wave has a 20% chance to be strong: its
+  effect doubled, with a gold frame and "STRONG x2" (`strongBuffChance`, `strongBuffStrength`). A strong
+  buff you'd normally skip can beat the one you wanted.
+- 2026-12-08 — Prototype: buffs add up instead of multiplying (two +10% range picks make +20%) and each has
+  a cap, e.g. damage +60%, range +40%, heavy cooldown −45%, throw cooldown −50%, +100 max HP. A capped buff
+  isn't offered any more; cards show progress like "(2/4)". Only the Second Wind heal has no cap. Heavy Hitter
+  is now −15% per pick (was −20%).
+- 2026-12-08 — Prototype: waves are made of learnable patterns instead of random enemies, so a skilled,
+  focused player can go on almost endlessly (`ProtoPatterns.cs`).
+  - 11 patterns, each a set formation and timing with one intended answer, e.g. Column (repeat combo),
+    Pincer (reverse), Swarm (Sweep), Shield Pair (throw one into the other), Ring (Whirlwind or heavy),
+    Ambush (moles), Ram (cancel the charger's dash).
+  - A wave picks patterns at random until its budget is used (6, +1.5 per wave; each enemy type has a
+    `threat`). Each comes from a random direction, sometimes mirrored. The gap between patterns shrinks every
+    wave (3.5 s, −0.2 s per wave, at least 0.8 s), so later patterns overlap and need planning.
+  - New patterns are introduced one wave at a time (waves 2–9), first in the wave, with a hint in the
+    wave banner. The pattern's name shows briefly at the screen edge when it comes.
+  - A coloured dot at the screen edge shows where each enemy will come from, 1.2 s before it spawns.
+  - Enemy HP +4% per wave (was +15%). Instead, enemies get faster (+2% per wave) and hit harder
+    (+3% per wave), to keep you focused.
+  - Waves stop getting harder at wave 20 (`lastHarderWave`): size, gaps, HP, speed and damage stay as in
+    wave 20, so a focused player can keep going. At most 20 enemies alive (was 30): the timeline waits.
+  - `docs/PATTERNS.md`: table of patterns, enemies, answers and wave scaling. Making every pattern have
+    exactly one answer is on the to-do list in `docs/FEATURES.md`.
+  - Thrown enemies break shields: both the one they hit and their own when they land. Skeletons take 40%
+    knockback, so pushing them away doesn't work.
+  - The ninja heals 20% of max HP after each cleared wave (`healAfterWave`).
 - 2026-12-07 — Prototype: tap-first controls, from phone testing (swiping in every direction is awkward on a
   small screen). Swipes still work.
   - Heavy strike: hold still for 0.15 s (`heavyCommitTime`) and the touch turns into a heavy strike: the

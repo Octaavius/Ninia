@@ -51,7 +51,7 @@ namespace NiniaPrototype
     public class StraightMovement : EnemyMovement
     {
         public override Vector2 Step(ProtoEnemy e, Vector2 pos, Vector2 target, float contact, float dt) =>
-            Approach(pos, target, contact, e.Type.speed * dt);
+            Approach(pos, target, contact, e.Speed * dt);
     }
 
     /// <summary>Weaves left and right on the way in, so it's harder to aim at. Goes straight when close.</summary>
@@ -67,13 +67,13 @@ namespace NiniaPrototype
             Vector2 to = target - pos;
             float dist = to.magnitude;
             float closeness = Mathf.Clamp01((dist - contact) / 1.5f); // 0 next to the ninja
-            if (closeness <= 0f) return Approach(pos, target, contact, e.Type.speed * dt);
+            if (closeness <= 0f) return Approach(pos, target, contact, e.Speed * dt);
 
             Vector2 dir = to / dist;
             Vector2 side = new Vector2(-dir.y, dir.x);
-            Vector2 next = pos + (dir * e.Type.speed + side * (Mathf.Sin(phase) * weaveSpeed * closeness)) * dt;
+            Vector2 next = pos + (dir * e.Speed + side * (Mathf.Sin(phase) * weaveSpeed * closeness)) * dt;
             // Never step inside the contact distance.
-            return (target - next).magnitude < contact ? Approach(pos, target, contact, e.Type.speed * dt) : next;
+            return (target - next).magnitude < contact ? Approach(pos, target, contact, e.Speed * dt) : next;
         }
     }
 
@@ -118,7 +118,7 @@ namespace NiniaPrototype
                         surfaceSpot = target + Random.insideUnitCircle.normalized * surfaceRadius;
                         hasSpot = true;
                     }
-                    pos = Vector2.MoveTowards(pos, surfaceSpot, e.Type.speed * undergroundSpeedMult * dt);
+                    pos = Vector2.MoveTowards(pos, surfaceSpot, e.Speed * undergroundSpeedMult * dt);
                     if ((pos - surfaceSpot).sqrMagnitude < 0.0001f) Enter(State.Emerging);
                     return pos;
                 case State.Emerging:
@@ -130,7 +130,7 @@ namespace NiniaPrototype
                     return pos;
                 case State.Surface:
                     if (timer >= surfaceTime) Enter(State.Burrowing);
-                    return Approach(pos, target, contact, e.Type.speed * dt);
+                    return Approach(pos, target, contact, e.Speed * dt);
                 default: // Burrowing
                     if (timer >= burrowTime)
                     {
@@ -193,7 +193,7 @@ namespace NiniaPrototype
                         Enter(State.Windup);
                         return pos;
                     }
-                    return Approach(pos, target, contact, e.Type.speed * dt);
+                    return Approach(pos, target, contact, e.Speed * dt);
 
                 case State.Windup:
                     float k = timer / windupTime;
@@ -216,7 +216,7 @@ namespace NiniaPrototype
                     Vector2 next = pos + dashDir * step;
                     if ((target - next).magnitude <= contact)
                     {
-                        e.Game.Ninja.TakeContactDamage(e.Type.contactDamage * dashDamageMult);
+                        e.Game.Ninja.TakeContactDamage(e.ContactDamage * dashDamageMult);
                         e.Game.Shake(0.2f);
                         Enter(State.Rest);
                         return Approach(pos, target, contact, step);

@@ -19,9 +19,11 @@ namespace NiniaPrototype
         public float radius = 0.45f;
         public float contactDamage = 8f;
         public float attackInterval = 1f;
-        [Tooltip("Blocks normal strikes. Heavy strikes break it; thrown enemies go around it.")]
+        [Tooltip("Blocks normal strikes. Heavy strikes and throws (the thrown enemy and whatever it hits) break it.")]
         public bool shield;
         public int score = 10;
+        [Tooltip("How much of a wave's budget this enemy uses (a slime is 1).")]
+        public float threat = 1f;
         [Tooltip("Multiplies knockback this enemy takes (bosses take little).")]
         public float knockbackTaken = 1f;
         [Tooltip("Multiplies stun this enemy takes.")]
@@ -42,6 +44,9 @@ namespace NiniaPrototype
         public ProtoEnemyType Type { get; private set; }
         public float Hp { get; private set; }
         public float MaxHp { get; private set; }
+        /// <summary>Type's speed and contact damage, scaled for the wave it spawned in.</summary>
+        public float Speed { get; private set; }
+        public float ContactDamage { get; private set; }
         public bool IsDead { get; private set; }
         public bool IsSwinging { get; private set; }
         public bool HasShield { get; private set; }
@@ -61,11 +66,14 @@ namespace NiniaPrototype
         float flash;
         Color flashColor = Color.white;
 
-        public void Init(ProtoGame g, ProtoEnemyType type, Vector2 position, float hpMultiplier = 1f)
+        public void Init(ProtoGame g, ProtoEnemyType type, Vector2 position,
+            float hpMultiplier = 1f, float speedMultiplier = 1f, float damageMultiplier = 1f)
         {
             game = g;
             Type = type;
             MaxHp = type.hp * hpMultiplier;
+            Speed = type.speed * speedMultiplier;
+            ContactDamage = type.contactDamage * damageMultiplier;
             Hp = MaxHp;
             HasShield = type.shield;
             transform.position = position;
@@ -147,7 +155,7 @@ namespace NiniaPrototype
                     if (Time.time >= nextAttackAt)
                     {
                         nextAttackAt = Time.time + Type.attackInterval;
-                        game.Ninja.TakeContactDamage(Type.contactDamage);
+                        game.Ninja.TakeContactDamage(ContactDamage);
                     }
                 }
             }
@@ -303,7 +311,7 @@ namespace NiniaPrototype
             }
 
             IsSwinging = false;
-            TakeHit(damage * 0.5f, tangent, 0f, 0.6f, false, true);
+            TakeHit(damage * 0.5f, tangent, 0f, 0.6f, true, true); // the landing breaks its own shield too
         }
 
         void HitOthers(Vector2 p, Vector2 moveDir, float damage, System.Collections.Generic.HashSet<ProtoEnemy> alreadyHit)
@@ -317,7 +325,7 @@ namespace NiniaPrototype
                     alreadyHit.Add(other);
                     // Knock them along the throw, slightly away from the impact point.
                     Vector2 knockDir = (moveDir + diff.normalized * 0.5f).normalized;
-                    other.TakeHit(damage, knockDir, 1.5f, 0.5f, false, true);
+                    other.TakeHit(damage, knockDir, 1.5f, 0.5f, true, true); // a thrown enemy breaks shields
                     game.Shake(0.08f);
                 }
             }

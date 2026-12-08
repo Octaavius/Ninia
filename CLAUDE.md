@@ -19,7 +19,8 @@
 ## Current focus
 Making combat fun, using the combat prototype, before any work on art, UI, monetization or events.
 Features, the plan and the idea backlog: `docs/FEATURES.md`. Add new ideas from the user to its Ideas list;
-when a feature is done, move it to Features.
+when a feature is done, move it to Features. Wave patterns, enemies and their answers: `docs/PATTERNS.md`,
+keep it in sync with `ProtoPatterns.cs` and the spawner's scaling values.
 
 ## Structure
 - `Assets/Scripts/Prototype/` — combat prototype, self-contained (namespace `NiniaPrototype`).

@@ -31,8 +31,15 @@ namespace NiniaPrototype
         [Header("Waves (sizes and speed are on the spawner)")]
         [Tooltip("Buffs offered after each cleared wave.")]
         public int buffChoices = 3;
+        [Tooltip("Chance for each offered buff to be strong: its effect multiplied by strongBuffStrength.")]
+        [Range(0f, 1f)] public float strongBuffChance = 0.2f;
+        public float strongBuffStrength = 2f;
         [Tooltip("Seconds between picking a buff and the first enemy of the next wave.")]
         public float waveStartDelay = 1.5f;
+        [Tooltip("After each cleared wave the ninja heals this fraction of max HP.")]
+        [Range(0f, 1f)] public float healAfterWave = 0.2f;
+        [Tooltip("Extra seconds the wave banner stays when it introduces a new pattern.")]
+        public float newPatternBannerTime = 3f;
 
         /// <summary>Fighting a wave, choosing a buff after one (game paused), or dead.</summary>
         public enum RunState { Fighting, ChoosingBuff, GameOver }
@@ -52,9 +59,9 @@ namespace NiniaPrototype
         /// <summary>What the boss summons.</summary>
         public ProtoEnemyType SummonType { get; private set; }
 
-        List<ProtoBuff> offeredBuffs = new();
-        readonly Dictionary<ProtoBuff, int> buffCounts = new();
+        List<BuffOffer> offeredBuffs = new();
         float waveBannerUntil;
+        string newPatternsText; // under the wave banner: patterns appearing for the first time this wave
 
         public Sprite WhiteSprite { get; private set; }
         public Sprite CircleSprite { get; private set; }
@@ -116,9 +123,9 @@ namespace NiniaPrototype
             PlayerInput.Tapped += Ninja.OnTap;
 
             Spawner = gameObject.AddComponent<ProtoSpawner>();
-            List<SpawnEntry> table = DefaultSpawnTable();
-            SummonType = table[0].type; // slime
-            Spawner.Init(this, table, BossType());
+            EnemySet enemies = DefaultEnemies();
+            SummonType = enemies.slime;
+            Spawner.Init(this, ProtoPatterns.Default(enemies), BossType());
             BeginWave(1);
         }
 
@@ -128,6 +135,11 @@ namespace NiniaPrototype
             Time.timeScale = 1f;
             Spawner.StartWave(wave, waveStartDelay);
             waveBannerUntil = Time.time + waveStartDelay + 0.5f;
+            // Introduce this wave's new patterns: name and how to beat them. Shown longer, so there's time to read.
+            newPatternsText = null;
+            foreach (SpawnPattern p in Spawner.NewPatterns)
+                newPatternsText = (newPatternsText == null ? "" : newPatternsText + "\n") + $"New: {p.name}. {p.hint}";
+            if (newPatternsText != null) waveBannerUntil += newPatternBannerTime;
         }
 
         void SkipWave()
@@ -142,13 +154,13 @@ namespace NiniaPrototype
         {
             State = RunState.ChoosingBuff;
             Time.timeScale = 0f;
-            offeredBuffs = ProtoBuff.PickRandom(buffChoices);
+            Ninja.Heal(Ninja.MaxHp * healAfterWave);
+            offeredBuffs = ProtoBuff.PickRandom(buffChoices, strongBuffChance, strongBuffStrength, Ninja.Mods);
         }
 
-        void PickBuff(ProtoBuff buff)
+        void PickBuff(BuffOffer offer)
         {
-            buff.apply(Ninja);
-            buffCounts[buff] = buffCounts.TryGetValue(buff, out int n) ? n + 1 : 1;
+            offer.buff.Take(Ninja, offer.strength);
             BeginWave(Wave + 1);
         }
 
@@ -159,47 +171,25 @@ namespace NiniaPrototype
             knockbackTaken = 0.2f, stunTaken = 0.4f, throwable = false, score = 300,
         };
 
-        List<SpawnEntry> DefaultSpawnTable() => new()
+        EnemySet DefaultEnemies() => new()
         {
-            new SpawnEntry
-            {
-                unlockWave = 1, weight = 3f,
-                type = new ProtoEnemyType { name = "Slime", sprite = slimeSprite, fallbackColor = new Color(0.4f, 0.85f, 0.4f),
-                    hp = 30f, speed = 1.3f, radius = 0.45f, contactDamage = 10f, score = 10 },
-            },
-            new SpawnEntry
-            {
-                unlockWave = 2, weight = 1.5f,
-                type = new ProtoEnemyType { name = "Skeleton (shield)", sprite = skeletonSprite, fallbackColor = new Color(0.85f, 0.85f, 0.75f),
-                    hp = 45f, speed = 1.0f, radius = 0.45f, contactDamage = 15f, shield = true, score = 25 },
-            },
-            new SpawnEntry
-            {
-                unlockWave = 3, weight = 1.5f,
-                type = new ProtoEnemyType { name = "Shark (fast)", sprite = sharkSprite, fallbackColor = new Color(0.4f, 0.6f, 0.95f),
-                    hp = 18f, speed = 2.3f, radius = 0.4f, contactDamage = 12f, score = 15 },
-            },
-            new SpawnEntry
-            {
-                unlockWave = 2, weight = 1.5f,
-                type = new ProtoEnemyType { name = "Wasp (zigzag)", sprite = sharkSprite, tint = new Color(1f, 0.85f, 0.2f), spriteSize = 0.9f,
-                    fallbackColor = new Color(1f, 0.85f, 0.2f), movement = MovementKind.Zigzag,
-                    hp = 15f, speed = 1.6f, radius = 0.35f, contactDamage = 8f, score = 15 },
-            },
-            new SpawnEntry
-            {
-                unlockWave = 3, weight = 1f,
-                type = new ProtoEnemyType { name = "Mole", sprite = slimeSprite, tint = new Color(0.7f, 0.5f, 0.3f),
-                    fallbackColor = new Color(0.6f, 0.4f, 0.25f), movement = MovementKind.Mole,
-                    hp = 25f, speed = 1.2f, radius = 0.45f, contactDamage = 12f, score = 20 },
-            },
-            new SpawnEntry
-            {
-                unlockWave = 4, weight = 0.8f,
-                type = new ProtoEnemyType { name = "Charger", sprite = skeletonSprite, tint = new Color(1f, 0.45f, 0.4f), spriteSize = 1.4f,
-                    fallbackColor = new Color(0.9f, 0.3f, 0.3f), movement = MovementKind.Charger,
-                    hp = 60f, speed = 0.8f, radius = 0.55f, contactDamage = 12f, score = 35 },
-            },
+            slime = new ProtoEnemyType { name = "Slime", sprite = slimeSprite, fallbackColor = new Color(0.4f, 0.85f, 0.4f),
+                hp = 30f, speed = 1.3f, radius = 0.45f, contactDamage = 10f, score = 10, threat = 1f },
+            // Shrugs off knockback: push it away and it's right back. Break the shield with a throw or a heavy strike.
+            skeleton = new ProtoEnemyType { name = "Skeleton", sprite = skeletonSprite, fallbackColor = new Color(0.85f, 0.85f, 0.75f),
+                hp = 45f, speed = 1.0f, radius = 0.45f, contactDamage = 15f, shield = true, knockbackTaken = 0.4f,
+                score = 25, threat = 2f },
+            shark = new ProtoEnemyType { name = "Shark", sprite = sharkSprite, fallbackColor = new Color(0.4f, 0.6f, 0.95f),
+                hp = 18f, speed = 2.3f, radius = 0.4f, contactDamage = 12f, score = 15, threat = 1.5f },
+            wasp = new ProtoEnemyType { name = "Wasp", sprite = sharkSprite, tint = new Color(1f, 0.85f, 0.2f), spriteSize = 0.9f,
+                fallbackColor = new Color(1f, 0.85f, 0.2f), movement = MovementKind.Zigzag,
+                hp = 15f, speed = 1.6f, radius = 0.35f, contactDamage = 8f, score = 15, threat = 0.75f },
+            mole = new ProtoEnemyType { name = "Mole", sprite = slimeSprite, tint = new Color(0.7f, 0.5f, 0.3f),
+                fallbackColor = new Color(0.6f, 0.4f, 0.25f), movement = MovementKind.Mole,
+                hp = 25f, speed = 1.2f, radius = 0.45f, contactDamage = 12f, score = 20, threat = 2f },
+            charger = new ProtoEnemyType { name = "Charger", sprite = skeletonSprite, tint = new Color(1f, 0.45f, 0.4f), spriteSize = 1.4f,
+                fallbackColor = new Color(0.9f, 0.3f, 0.3f), movement = MovementKind.Charger,
+                hp = 60f, speed = 0.8f, radius = 0.55f, contactDamage = 12f, score = 35, threat = 3f },
         };
 
         void Update()
@@ -284,7 +274,6 @@ namespace NiniaPrototype
             Score = 0;
             Kills = 0;
             Elapsed = 0f;
-            buffCounts.Clear();
             Ninja.ResetState();
             BeginWave(1);
         }
@@ -350,7 +339,11 @@ namespace NiniaPrototype
             DrawWeaponBoxes(w, h);
 
             if (IsFighting && Time.time < waveBannerUntil)
+            {
                 GUI.Label(new Rect(0f, h * 0.3f, w, 60f), Spawner.IsBossWave ? $"WAVE {Wave}: BOSS" : $"WAVE {Wave}", bigStyle);
+                if (newPatternsText != null)
+                    GUI.Label(new Rect(24f, h * 0.3f + 60f, w - 48f, 120f), newPatternsText, hintStyle);
+            }
 
             ProtoEnemy boss = Spawner.Boss;
             if (boss != null && !boss.IsDead)
@@ -373,7 +366,7 @@ namespace NiniaPrototype
             }
         }
 
-        GUIStyle labelStyleCentered, statusStyle, boxNameStyle, buffStyle;
+        GUIStyle labelStyleCentered, hintStyle, statusStyle, boxNameStyle, buffStyle;
 
         void DrawBuffChoice(float w, float h)
         {
@@ -387,10 +380,14 @@ namespace NiniaPrototype
 
             for (int i = 0; i < offeredBuffs.Count; i++)
             {
-                ProtoBuff b = offeredBuffs[i];
-                string owned = buffCounts.TryGetValue(b, out int n) ? $"  (have x{n})" : "";
+                BuffOffer b = offeredBuffs[i];
+                float n = Ninja.Mods.Taken(b.buff);
+                string owned = n <= 0f ? "" : b.buff.maxStrength > 0f ? $"  ({n:0}/{b.buff.maxStrength:0})" : $"  (x{n:0})";
+                string strong = b.IsStrong ? $"<color=#FFC83C><b>STRONG x{b.strength:0}</b></color>  " : "";
                 var card = new Rect((w - cardW) * 0.5f, top + i * (cardH + gap), cardW, cardH);
-                if (GUI.Button(card, $"<b>{b.name}</b>{owned}\n{b.description}", buffStyle))
+                // Strong offers get a gold frame.
+                if (b.IsStrong) DrawRect(new Rect(card.x - 3f, card.y - 3f, card.width + 6f, card.height + 6f), new Color(1f, 0.78f, 0.24f));
+                if (GUI.Button(card, $"{strong}<b>{b.buff.name}</b>{owned}\n{b.Description}", buffStyle))
                 {
                     PickBuff(b);
                     break; // the list changed
@@ -448,6 +445,7 @@ namespace NiniaPrototype
             labelStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
             labelStyle.normal.textColor = Color.white;
             labelStyleCentered = new GUIStyle(labelStyle) { alignment = TextAnchor.MiddleCenter };
+            hintStyle = new GUIStyle(labelStyle) { alignment = TextAnchor.UpperCenter, wordWrap = true };
             rightLabelStyle = new GUIStyle(labelStyle) { alignment = TextAnchor.UpperRight };
             smallStyle = new GUIStyle(labelStyle) { fontSize = 15, fontStyle = FontStyle.Normal, alignment = TextAnchor.LowerLeft, wordWrap = true };
             smallStyle.normal.textColor = new Color(1f, 1f, 1f, 0.6f);
