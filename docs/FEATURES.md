@@ -2,6 +2,8 @@
 
 Lists:
 - **Areas of a complete game:** the map of everything a finished release needs, with status.
+- **Path to launch:** test with real players now, launch steps later.
+- **Reference games:** similar games to play and learn from, with notes.
 - **Features:** in the prototype now.
 - **To do by hand:** design and tuning work for the developer, not for Claude.
 - **Planned:** agreed, in order.
@@ -36,6 +38,52 @@ players leave.
 | 12 | Technical upkeep | Unity 6 upgrade, packages, automatic builds | Later (Unity 6 planned) |
 | 13 | Release and legal | Play Store listing, privacy policy, consent for ads, age rating, app signing, target Android version rules | Not started |
 | 14 | Marketing | Store screenshots and video, store keywords, community | Not started |
+
+## Path to launch
+
+Finishing all the areas makes the game publishable, not successful. What decides that: is it fun for people
+who aren't you, do they understand the first 5 minutes, do the store page and first seconds look good, and can
+people find it. So test early, with real players, long before the game is finished.
+
+1. **Now: test the prototype for opinions (free).** Tell testers it's a prototype; ask what confused them and
+   when they got bored, ignore comments on looks.
+   - Friends: watch them play in person without explaining. Watch what they do, not what they say.
+   - Reddit: r/playmygame and r/AndroidGaming for testers; r/IndieGaming and r/gamedev (its sharing threads,
+     e.g. Screenshot Saturday) for gameplay clips. Read each subreddit's self-promotion rules first.
+   - Own Discord server: invite everyone who tries it. They become the first fans, testers and launch marketing.
+   - Short devlog videos of the combat (Reddit, TikTok, YouTube Shorts): free marketing that builds an audience.
+2. **Fix what testers show**, then make it look and sound good (areas 4 and 5).
+3. **Minimum to launch:** basic UI and tutorial (3), analytics (8), performance (10), release and legal (13),
+   light ads (7). Cloud save, live ops and a big shop can wait.
+4. **Closed test on Google Play:** new personal developer accounts need about 12 testers for 14 days before
+   publishing; the Discord community can fill it.
+5. **Later, when the game is nearly finished: soft launch for numbers.** Publish in one or two small countries
+   where ad installs are cheap, and spend a small ad budget (a few hundred dollars) for a few thousand installs
+   from strangers. Measure how many come back on day 1 and day 7, and ad income. A weak first version there
+   doesn't hurt the launch in big markets.
+6. **If players come back, spend on marketing and launch widely. If not, change the game, not the marketing.**
+
+## Reference games
+
+Play these with a goal: write down what makes you keep playing, what makes you quit, and why. Take ideas and
+mechanics, not their look or content. Check the store: some may have changed.
+
+| Game | Why look at it | Notes |
+|---|---|---|
+| One Finger Death Punch | Closest to Ninia: centre of the screen, enemies from both sides, two buttons. Simple controls, deep timing, enemy types that each need their own answer | |
+| Archero | Mobile roguelike with a skill pick after each wave: first 5 minutes, skill cards, energy and gear | |
+| Vampire Survivors / Survivor.io | Why "one more run" works: constant upgrades, feeling stronger, unlocks between runs | |
+| Brotato | Short waves with a shop between them; many builds from simple parts | |
+| Hades | How buffs (boons) are offered, and how dying still feels like progress | |
+| Fruit Ninja | Hit feel from a tap or swipe: slicing, sound, juicy effects | |
+
+What to note for each game:
+1. First 5 minutes: how it teaches without text, when you first feel strong.
+2. Hit feel: sound, screen shake, pauses, effects.
+3. Buff and upgrade screens: how choices are shown, how rarity is marked.
+4. Why you come back: daily rewards, unlocks, goals.
+5. Monetization: where the ads are, what's sold, what annoyed you.
+6. What you'd do differently in Ninia.
 
 ## Features (in the prototype)
 

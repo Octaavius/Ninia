@@ -8,6 +8,11 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
 ## [Unreleased]
 
 ### Added
+- 2026-12-11 — `docs/FEATURES.md`: "Reference games": similar games to play and learn from (One Finger
+  Death Punch, Archero, Vampire Survivors, Brotato, Hades, Fruit Ninja) and what to note for each.
+- 2026-12-11 — `docs/FEATURES.md`: "Path to launch": test the prototype with friends, Reddit and an own
+  Discord now; fix, polish, then the minimum to launch, a Google Play closed test, and later a soft launch in
+  small countries to measure whether players come back.
 - 2026-12-11 — `docs/FEATURES.md`: "Areas of a complete game", a table of the 14 areas a finished mobile
   release needs (gameplay, UI, saving, ads, analytics, security, performance, release and legal, …) with status.
 - 2026-12-11 — `.claude/agents/reviewer.md`: a read-only review agent for Claude Code. Checks a change for bugs,
