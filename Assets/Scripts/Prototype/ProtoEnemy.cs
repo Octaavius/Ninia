@@ -28,7 +28,7 @@ namespace NiniaPrototype
         public float knockbackTaken = 1f;
         [Tooltip("Multiplies stun this enemy takes.")]
         public float stunTaken = 1f;
-        [Tooltip("Can be thrown (hit, then bend the swipe).")]
+        [Tooltip("Can be thrown (press on it and drag sideways).")]
         public bool throwable = true;
         public float spriteSize = 1.1f;
     }

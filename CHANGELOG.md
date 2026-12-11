@@ -66,6 +66,12 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
   - Hit feedback: hitstop, screen shake, damage numbers.
 
 ### Changed
+- 2026-12-11 — Prototype: tap only, no swipe strikes. At this scale tapping is more precise than swiping.
+  Normal strikes are taps; a finger that slides a little, or a drag that grabs nothing, still counts as a tap
+  where it began. Hold for a heavy strike, as before. The only throw is the grab: press on an enemy in reach
+  and drag sideways. Removed the bend throw (and its cyan marker), chained strikes from bending, short flicks
+  and the "Tap strike" on/off button. New idea in `docs/FEATURES.md`: a separate, simpler 4-direction swipe
+  game to maybe test later.
 - 2026-12-08 — Prototype: strong buffs. Each buff offered after a wave has a 20% chance to be strong: its
   effect doubled, with a gold frame and "STRONG x2" (`strongBuffChance`, `strongBuffStrength`). A strong
   buff you'd normally skip can beat the one you wanted.

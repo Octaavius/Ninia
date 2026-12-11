@@ -35,7 +35,7 @@ namespace NiniaPrototype.EditorTools
             game.bossSprite = LoadSprite("Assets/Images/Creatures/Boss png colorful.png");
 
             EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log($"Combat prototype scene saved to {ScenePath}. Press Play and swipe with the mouse.");
+            Debug.Log($"Combat prototype scene saved to {ScenePath}. Press Play and click (or right-click) to strike.");
         }
 
         static Sprite LoadSprite(string path)

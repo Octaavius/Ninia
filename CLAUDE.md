@@ -1,7 +1,7 @@
 # Ninia
 
 ## Project
-- Game: stickman ninja in the centre of the screen fights enemies coming from all sides using swipes. Mobile, Android.
+- Game: stickman ninja in the centre of the screen fights enemies coming from all sides (the prototype uses taps; the original game used swipes). Mobile, Android.
 - Unity 2022.3.35f1 — do not upgrade Unity or change packages without asking (a Unity 6 upgrade is planned).
 - Render pipeline: URP, 2D.
 - Input: legacy Input Manager (`Input.touchCount`, `Input.GetMouseButton`). Not the new Input System.

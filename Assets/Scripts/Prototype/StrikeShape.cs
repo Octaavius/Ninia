@@ -7,7 +7,7 @@ namespace NiniaPrototype
     public enum ShotEffect { None, Sleep }
 
     /// <summary>
-    /// A weapon. Melee (projectileSpeed 0): the area it hits (a wedge of arcDegrees around the swipe, out to range) and its "magazine".
+    /// A weapon. Melee (projectileSpeed 0): the area it hits (a wedge of arcDegrees around the strike direction, out to range) and its "magazine".
     /// Each swing uses one hit; when none are left the weapon reloads for reloadTime and can't strike meanwhile.
     /// Weapons not held reload in the background.
     /// Ranged (projectileSpeed above 0): each shot fires a projectile toward the strike direction that flies at

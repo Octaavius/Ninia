@@ -16,13 +16,11 @@ the player has to learn without a good reason.
 ## Features (in the prototype)
 
 ### Combat
-- Tap-first: tap to strike toward a spot (right-click on PC). Swipes in any direction also strike.
+- Tap to strike toward a spot (right-click on PC). No swipe strikes: at this scale tapping is more precise.
 - The hit area is a wedge set by the weapon; a ring shows the weapon's reach.
 - Heavy strike: hold still briefly and it starts charging; it aims at your finger with a preview. Release once
   charged to strike; release earlier or on the ninja to cancel. Hits everything in the area, breaks shields, stuns, knocks back. Has a cooldown.
-- Throw: press on an enemy in reach and drag sideways, or hit an enemy and bend the swipe about 90° without
-  lifting. Flings it into others. Has a cooldown.
-- Chained strikes: bending a swipe strikes again, at most 2 times per touch.
+- Throw: press on an enemy in reach and drag sideways. Flings it into others. Has a cooldown.
 - Combos: repeat the same direction for growing damage, or reverse for bonus damage.
 - Knockback groups enemies toward the middle of the strike.
 - Hit feel: hitstop, screen shake, damage numbers.
@@ -91,7 +89,7 @@ the player has to learn without a good reason.
 
 ### Enemies
 - Elite modifiers that reuse art: armored, fast, splits on death, shielded, regenerating.
-- Ranged enemy whose shots you can swipe back.
+- Ranged enemy whose shots you can strike back.
 - Teleporter: blinks to another side.
 - Jumper: can't be hit in the air.
 - More bosses.
@@ -99,10 +97,11 @@ the player has to learn without a good reason.
 ### Controls and settings
 - Weapon loadout: take 2–3 weapons into a run (chosen at the start or found during it) instead of all six.
   Fewer boxes on a small screen and less switching mid-fight; the rest stay as unlockable content.
-- Keep only one throw method (grab and drag sideways, or hit then bend the swipe), and maybe drop chained
-  strikes from bending. Fewer controls for one thumb.
 - Setting to hide the range ring.
-- Setting to switch off swipe strikes (tap only) or tap strikes.
+
+### Other games
+- A separate, simpler swipe game: 4 directions, 4 kinds of swipe, easy to learn (closer to the original
+  Ninia). Swipes fit it better than this game, where tapping is more precise. Maybe prototype and test it later.
 
 ### UI
 - Design the UI in Figma before building it: HUD, buff cards, weapon boxes, menus. Decide later.

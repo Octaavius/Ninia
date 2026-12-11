@@ -117,10 +117,9 @@ namespace NiniaPrototype
 
             Ninja = new GameObject("Ninja").AddComponent<ProtoNinja>();
             Ninja.Init(this);
-            PlayerInput.Swiped += Ninja.OnSwipe;
-            PlayerInput.SwipeStarted += Ninja.OnSwipeStart;
-            PlayerInput.Turned += Ninja.OnTurn;
             PlayerInput.Tapped += Ninja.OnTap;
+            PlayerInput.HeavyReleased += Ninja.OnHeavy;
+            PlayerInput.Dragged += Ninja.OnDrag;
 
             Spawner = gameObject.AddComponent<ProtoSpawner>();
             EnemySet enemies = DefaultEnemies();
@@ -317,10 +316,6 @@ namespace NiniaPrototype
             int enemiesLeft = Spawner.LeftToSpawn + Enemies.Count;
             GUI.Label(new Rect(w * 0.5f + 8f, 16f, w * 0.5f - 24f, 28f), $"Wave {Wave}: {enemiesLeft} left  ·  Score {Score}", rightLabelStyle);
 
-            // Tap strike on/off.
-            if (GUI.Button(new Rect(w * 0.5f + 8f, 52f, w * 0.5f - 24f, 44f), PlayerInput.tapToStrike ? "Tap strike: ON" : "Tap strike: OFF", buttonStyle))
-                PlayerInput.tapToStrike = !PlayerInput.tapToStrike;
-
             // Heavy strike and throw status.
             string heavy = Ninja.HeavyCooldownLeft > 0f ? $"Heavy: {Ninja.HeavyCooldownLeft:0.0}s" : "Heavy: ready";
             string thrw = Ninja.ThrowCooldownLeft > 0f ? $"Throw: {Ninja.ThrowCooldownLeft:0.0}s" : "Throw: ready";
@@ -328,7 +323,7 @@ namespace NiniaPrototype
 
             // Help, just above the weapon boxes, in the first wave only.
             if (Wave == 1) GUI.Label(new Rect(16f, h - WeaponBarHeight - 112f, w - 32f, 104f),
-                "Tap: strike toward the tap · Swipes work too\n" +
+                "Tap: strike toward the tap\n" +
                 "Hold until the ring turns orange, release: heavy strike toward your finger (slide to aim)\n" +
                 "Press on an enemy in reach and drag sideways: throw it\n" +
                 "Next strike same way: repeat · opposite: reverse\n" +
