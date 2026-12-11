@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace NiniaPrototype
 {
-    public enum MovementKind { Straight, Zigzag, Mole, Charger, Boss }
+    public enum MovementKind { Straight, Zigzag, Mole, Charger, Boss, Runner }
 
     /// <summary>
     /// How an enemy moves toward the ninja. One instance per enemy (it may keep state).
@@ -19,6 +19,8 @@ namespace NiniaPrototype
         public virtual bool CanContactAttack => true;
         /// <summary>0 = normal. Above 0: the body is hidden and a dirt mound this big is shown instead.</summary>
         public virtual float MoundScale => 0f;
+        /// <summary>True once the enemy has left the screen for good: it is removed without counting as a kill.</summary>
+        public virtual bool HasEscaped => false;
 
         public virtual void Attach(ProtoEnemy enemy) { }
 
@@ -34,6 +36,7 @@ namespace NiniaPrototype
             MovementKind.Mole => new MoleMovement(),
             MovementKind.Charger => new ChargerMovement(),
             MovementKind.Boss => new BossMovement(),
+            MovementKind.Runner => new RunnerMovement(),
             _ => new StraightMovement(),
         };
 
@@ -52,6 +55,46 @@ namespace NiniaPrototype
     {
         public override Vector2 Step(ProtoEnemy e, Vector2 pos, Vector2 target, float contact, float dt) =>
             Approach(pos, target, contact, e.Speed * dt);
+    }
+
+    /// <summary>
+    /// Golden runner (coin rush): never attacks. Runs straight across the screen, passing the ninja at a
+    /// distance (minPass to maxPass, to a random side), and escapes at the other side unless it's caught.
+    /// </summary>
+    public class RunnerMovement : EnemyMovement
+    {
+        public float minPass = 1.2f;
+        public float maxPass = 3f;
+
+        Vector2 dir;
+        float travelled, escapeDistance;
+        bool escaped;
+
+        public override bool CanContactAttack => false;
+        /// <summary>Past the ninja and fully off the screen (knockback counts too), or very far along its path.</summary>
+        public override bool HasEscaped => escaped;
+
+        public override void Attach(ProtoEnemy enemy)
+        {
+            Vector2 start = enemy.transform.position;
+            Vector2 center = enemy.Game.Ninja.transform.position;
+            Vector2 inward = (center - start).normalized;
+            Vector2 side = new Vector2(-inward.y, inward.x) * (Random.value < 0.5f ? -1f : 1f);
+            Vector2 passPoint = center + side * Random.Range(minPass, maxPass);
+            dir = (passPoint - start).normalized;
+            escapeDistance = (passPoint - start).magnitude * 2f; // as far again past the ninja: off the other side
+        }
+
+        public override Vector2 Step(ProtoEnemy e, Vector2 pos, Vector2 target, float contact, float dt)
+        {
+            float step = e.Speed * dt;
+            travelled += step;
+            pos += dir * step;
+            Vector2 half = e.Game.ArenaHalfExtents + Vector2.one * (e.Radius + 0.3f);
+            bool offScreen = Mathf.Abs(pos.x) > half.x || Mathf.Abs(pos.y) > half.y;
+            escaped = (travelled >= escapeDistance * 0.5f && offScreen) || travelled >= escapeDistance * 2f;
+            return pos;
+        }
     }
 
     /// <summary>Weaves left and right on the way in, so it's harder to aim at. Goes straight when close.</summary>

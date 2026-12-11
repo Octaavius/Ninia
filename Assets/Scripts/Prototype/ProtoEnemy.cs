@@ -22,6 +22,9 @@ namespace NiniaPrototype
         [Tooltip("Blocks normal strikes. Heavy strikes and throws (the thrown enemy and whatever it hits) break it.")]
         public bool shield;
         public int score = 10;
+        [Tooltip("Coins for killing it, kept between runs. Most enemies give none: coins come from clearing waves, " +
+                 "the boss and golden runners.")]
+        public int coins;
         [Tooltip("How much of a wave's budget this enemy uses (a slime is 1).")]
         public float threat = 1f;
         [Tooltip("Multiplies knockback this enemy takes (bosses take little).")]
@@ -35,7 +38,7 @@ namespace NiniaPrototype
 
     /// <summary>
     /// Comes at the ninja from any angle and hits it on contact. How it moves is up to its EnemyMovement
-    /// (ProtoMovement.cs): straight, zigzag, mole or charger.
+    /// (ProtoMovement.cs): straight, zigzag, mole, charger, boss, or runner (golden: crosses the screen and escapes).
     /// </summary>
     public class ProtoEnemy : MonoBehaviour
     {
@@ -143,6 +146,11 @@ namespace NiniaPrototype
             if (Time.time >= stunUntil && !IsAsleep && knockVelocity.sqrMagnitude < 0.01f)
             {
                 pos = movement.Step(this, pos, ninjaPos, contact, dt);
+                if (movement.HasEscaped)
+                {
+                    Destroy(gameObject); // left the screen: gone, no score or coins
+                    return;
+                }
                 dist = (ninjaPos - pos).magnitude;
                 if (dist > contact + 0.02f || !movement.CanContactAttack)
                 {

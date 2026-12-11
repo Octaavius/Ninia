@@ -10,6 +10,8 @@ namespace NiniaPrototype
     /// Every tuning value is a public field: change them in the Inspector during Play mode.
     /// A run is a series of waves (roguelike): after each cleared wave the game pauses and offers
     /// a choice of buffs (ProtoBuffs.cs), then the next, bigger wave starts.
+    /// Coins (kept between runs, ProtoSave.cs): for each cleared wave (more for later waves), for the boss, and
+    /// for golden runners caught in the coin rush that follows each boss wave. Normal enemies give none.
     /// </summary>
     public class ProtoGame : MonoBehaviour
     {
@@ -41,6 +43,16 @@ namespace NiniaPrototype
         [Tooltip("Extra seconds the wave banner stays when it introduces a new pattern.")]
         public float newPatternBannerTime = 3f;
 
+        [Header("Coins (kept between runs)")]
+        [Tooltip("Coins for clearing wave 1; each later wave gives coinsPerWaveGrowth more.")]
+        public int coinsFirstWave = 2;
+        public int coinsPerWaveGrowth = 1;
+        [Tooltip("Coin rush after each boss wave: this many golden runners (0 = no coin rush).")]
+        public int coinRushRunners = 8;
+        [Tooltip("Seconds over which the coin rush's runners appear.")]
+        public float coinRushTime = 10f;
+        public int coinsPerGolden = 4;
+
         /// <summary>Fighting a wave, choosing a buff after one (game paused), or dead.</summary>
         public enum RunState { Fighting, ChoosingBuff, GameOver }
 
@@ -51,6 +63,8 @@ namespace NiniaPrototype
 
         public int Score { get; private set; }
         public int Kills { get; private set; }
+        /// <summary>Coins earned this run. They go into the save as soon as they're earned, so dying loses none.</summary>
+        public int RunCoins { get; private set; }
         public float Elapsed { get; private set; }
         public RunState State { get; private set; }
         public bool IsOver => State == RunState.GameOver;
@@ -62,6 +76,7 @@ namespace NiniaPrototype
         List<BuffOffer> offeredBuffs = new();
         float waveBannerUntil;
         string newPatternsText; // under the wave banner: patterns appearing for the first time this wave
+        bool newBestWave;       // shown on the game over screen
 
         public Sprite WhiteSprite { get; private set; }
         public Sprite CircleSprite { get; private set; }
@@ -149,11 +164,36 @@ namespace NiniaPrototype
             Spawner.SkipRemaining();
         }
 
+        /// <summary>Coins for clearing this wave: grows with the wave, so going further pays more.</summary>
+        public int WaveCoins(int wave) => coinsFirstWave + coinsPerWaveGrowth * (wave - 1);
+
         void OnWaveCleared()
+        {
+            if (Spawner.IsCoinRush)
+            {
+                ShowBuffChoice(); // the rush is over; its coins came per runner
+                return;
+            }
+
+            Ninja.Heal(Ninja.MaxHp * healAfterWave);
+            AddCoins(WaveCoins(Wave), Ninja.transform.position + Vector3.up * 1.4f);
+
+            if (Spawner.IsBossWave && coinRushRunners > 0)
+            {
+                // Breather and reward after the boss: golden runners cross the screen; catch them for coins.
+                Spawner.StartCoinRush(GoldenType(), coinRushRunners, coinRushTime, waveStartDelay);
+                waveBannerUntil = Time.time + waveStartDelay + 1.5f;
+                newPatternsText = "Tap the golden runners before they escape";
+                return;
+            }
+            ShowBuffChoice();
+        }
+
+        void ShowBuffChoice()
         {
             State = RunState.ChoosingBuff;
             Time.timeScale = 0f;
-            Ninja.Heal(Ninja.MaxHp * healAfterWave);
+            ProtoSave.Write();
             offeredBuffs = ProtoBuff.PickRandom(buffChoices, strongBuffChance, strongBuffStrength, Ninja.Mods);
         }
 
@@ -167,7 +207,15 @@ namespace NiniaPrototype
         {
             name = "Boss", sprite = bossSprite, fallbackColor = new Color(0.7f, 0.3f, 0.9f), movement = MovementKind.Boss,
             hp = 350f, speed = 0.7f, radius = 0.9f, spriteSize = 2.2f, contactDamage = 20f, attackInterval = 1.2f,
-            knockbackTaken = 0.2f, stunTaken = 0.4f, throwable = false, score = 300,
+            knockbackTaken = 0.2f, stunTaken = 0.4f, throwable = false, score = 300, coins = 20,
+        };
+
+        /// <summary>Coin rush runner: never attacks, dies to any damaging hit (Staff bolts only stop it), escapes if you're too slow.</summary>
+        ProtoEnemyType GoldenType() => new()
+        {
+            name = "Golden", sprite = slimeSprite, tint = new Color(1f, 0.8f, 0.1f), fallbackColor = new Color(1f, 0.8f, 0.1f),
+            movement = MovementKind.Runner, hp = 1f, speed = 3f, radius = 0.4f, spriteSize = 0.9f, contactDamage = 0f,
+            score = 50, coins = coinsPerGolden, threat = 0f,
         };
 
         EnemySet DefaultEnemies() => new()
@@ -232,7 +280,25 @@ namespace NiniaPrototype
             Kills++;
             Score += enemy.Type.score;
             Ninja.Heal(Ninja.Mods.healPerKill);
+            AddCoins(enemy.Type.coins, enemy.transform.position + Vector3.down * 0.4f);
         }
+
+        /// <summary>Adds coins to this run and to the save (written to disk after each wave and at game over).</summary>
+        void AddCoins(int amount, Vector2 where)
+        {
+            if (amount <= 0) return;
+            RunCoins += amount;
+            ProtoSave.Data.coins += amount;
+            FloatText(where, $"+{amount}c", new Color(1f, 0.85f, 0.25f), 18f);
+        }
+
+        // The phone can close a paused app without warning: save whenever it goes to the background.
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) ProtoSave.Write();
+        }
+
+        void OnApplicationQuit() => ProtoSave.Write();
 
         public Vector2 ScreenToWorld(Vector2 screenPos) =>
             cam.ScreenToWorldPoint(new Vector3(screenPos.x, screenPos.y, -camBasePos.z)) - (cam.transform.position - camBasePos);
@@ -262,6 +328,13 @@ namespace NiniaPrototype
         {
             State = RunState.GameOver;
             Time.timeScale = 0f;
+
+            SaveData save = ProtoSave.Data;
+            save.runs++;
+            newBestWave = Wave > save.bestWave;
+            save.bestWave = Mathf.Max(save.bestWave, Wave);
+            save.bestScore = Mathf.Max(save.bestScore, Score);
+            ProtoSave.Write();
         }
 
         public void Restart()
@@ -272,6 +345,7 @@ namespace NiniaPrototype
             floatingTexts.Clear();
             Score = 0;
             Kills = 0;
+            RunCoins = 0;
             Elapsed = 0f;
             Ninja.ResetState();
             BeginWave(1);
@@ -314,12 +388,17 @@ namespace NiniaPrototype
 
             // Wave and score.
             int enemiesLeft = Spawner.LeftToSpawn + Enemies.Count;
-            GUI.Label(new Rect(w * 0.5f + 8f, 16f, w * 0.5f - 24f, 28f), $"Wave {Wave}: {enemiesLeft} left  ·  Score {Score}", rightLabelStyle);
+            GUI.Label(new Rect(w * 0.5f + 8f, 16f, w * 0.5f - 24f, 28f), (Spawner.IsCoinRush ? $"Coin rush: {enemiesLeft} left" : $"Wave {Wave}: {enemiesLeft} left") + $"  ·  Score {Score}", rightLabelStyle);
 
             // Heavy strike and throw status.
             string heavy = Ninja.HeavyCooldownLeft > 0f ? $"Heavy: {Ninja.HeavyCooldownLeft:0.0}s" : "Heavy: ready";
             string thrw = Ninja.ThrowCooldownLeft > 0f ? $"Throw: {Ninja.ThrowCooldownLeft:0.0}s" : "Throw: ready";
             GUI.Label(new Rect(16f, 52f, w * 0.5f - 24f, 48f), heavy + "\n" + thrw, statusStyle);
+
+            // Coins (all saved coins, not only this run's).
+            GUI.color = new Color(1f, 0.85f, 0.25f);
+            GUI.Label(new Rect(w * 0.5f + 8f, 52f, w * 0.5f - 24f, 28f), $"Coins {ProtoSave.Data.coins}", rightLabelStyle);
+            GUI.color = Color.white;
 
             // Help, just above the weapon boxes, in the first wave only.
             if (Wave == 1) GUI.Label(new Rect(16f, h - WeaponBarHeight - 112f, w - 32f, 104f),
@@ -335,7 +414,7 @@ namespace NiniaPrototype
 
             if (IsFighting && Time.time < waveBannerUntil)
             {
-                GUI.Label(new Rect(0f, h * 0.3f, w, 60f), Spawner.IsBossWave ? $"WAVE {Wave}: BOSS" : $"WAVE {Wave}", bigStyle);
+                GUI.Label(new Rect(0f, h * 0.3f, w, 60f), Spawner.IsCoinRush ? "COIN RUSH!" : Spawner.IsBossWave ? $"WAVE {Wave}: BOSS" : $"WAVE {Wave}", bigStyle);
                 if (newPatternsText != null)
                     GUI.Label(new Rect(24f, h * 0.3f + 60f, w - 48f, 120f), newPatternsText, hintStyle);
             }
@@ -356,7 +435,11 @@ namespace NiniaPrototype
                 DrawRect(new Rect(0f, 0f, w, h), new Color(0f, 0f, 0f, 0.6f));
                 GUI.Label(new Rect(0f, h * 0.35f, w, 60f), "GAME OVER", bigStyle);
                 GUI.Label(new Rect(0f, h * 0.35f + 60f, w, 40f), $"Wave {Wave}  ·  Score {Score}  ·  {Elapsed:0}s  ·  {Kills} kills", labelStyleCentered);
-                if (GUI.Button(new Rect(w / 2f - 110f, h * 0.35f + 120f, 220f, 56f), "Restart", buttonStyle))
+                SaveData save = ProtoSave.Data;
+                GUI.Label(new Rect(0f, h * 0.35f + 92f, w, 40f),
+                    (newBestWave ? "New best wave!  ·  " : $"Best wave {save.bestWave}  ·  ") +
+                    $"+{RunCoins} coins  ·  {save.coins} total", labelStyleCentered);
+                if (GUI.Button(new Rect(w / 2f - 110f, h * 0.35f + 140f, 220f, 56f), "Restart", buttonStyle))
                     Restart();
             }
         }

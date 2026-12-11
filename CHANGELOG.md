@@ -8,6 +8,19 @@ The original version (June 2024 – January 2025) is kept unchanged on the branc
 ## [Unreleased]
 
 ### Added
+- 2026-12-11 — `docs/FEATURES.md`: "Areas of a complete game", a table of the 14 areas a finished mobile
+  release needs (gameplay, UI, saving, ads, analytics, security, performance, release and legal, …) with status.
+- 2026-12-11 — `.claude/agents/reviewer.md`: a read-only review agent for Claude Code. Checks a change for bugs,
+  Unity pitfalls, save safety, phone performance, security, design rules and docs before committing.
+- 2026-12-11 — Prototype: coins and saving. Coins are kept between runs and come from progress, not from
+  every kill: 2 for clearing wave 1 and 1 more for each later wave (`coinsFirstWave`, `coinsPerWaveGrowth`),
+  20 for the boss, and a **coin rush** after each boss wave: 8 golden runners over 10 s cross the screen past
+  the ninja without attacking; any damaging hit catches one for 4 coins (a Staff bolt only stops it), the rest escape (`coinRushRunners`,
+  `coinRushTime`, `coinsPerGolden`; new `Runner` movement). Coins count even if you die. Shown in the HUD and,
+  with the best wave, on the game over screen. One JSON save file with a version number (`ProtoSave.cs`,
+  `persistentDataPath/ninia_save.json`), written safely through a temporary file after each wave, at game over
+  and when the app goes to the background. An unreadable save is kept as `.bad`. Editor menu
+  **Ninia → Reset Prototype Save** and **Show Prototype Save File**. Coins can't be spent yet.
 - 2026-12-08 — Prototype: two ranged weapons that fire projectiles (`ProtoProjectile.cs`). A projectile flies
   at its own speed, so moving targets need leading. Ranged weapons have no heavy strike and no range ring.
   - Staff: 3 slow bolts (speed 5) that do no damage but put the enemy to sleep for 4 s: it stops moving and

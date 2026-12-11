@@ -8,6 +8,7 @@
 - Language: C#.
 
 ## Rules
+- For a review, or before committing a larger change, use the `reviewer` agent (`.claude/agents/reviewer.md`).
 - **Before every commit, run the `pre-commit` skill** (`.claude/skills/pre-commit/SKILL.md`):
   update CHANGELOG.md and docs, check .meta files, Unity noise, leftovers, secrets.
 - Keep answers to the user short.
@@ -27,6 +28,7 @@ keep it in sync with `ProtoPatterns.cs` and the spawner's scaling values.
   Scene `Assets/Scenes/CombatPrototype.unity`, created by the menu **Ninia → Create Combat Prototype Scene**.
   Everything is built from code; tuning values are public fields so they show in the Inspector.
   Phone test build: menu **Ninia → Build Prototype APK** (or **Build and Run Prototype on Phone**), output in `Builds/`.
+  Progress between runs (coins, best wave): `ProtoSave.cs`, one versioned JSON file; menu **Ninia → Reset Prototype Save**.
 - `Assets/Scripts/Game/`, `Main menu/`, `Global/`, `Animations/` — the original game
   (scenes `MainMenu`, `Monsters`, `Pillows`). Not yet changed since the restart.
 - Third-party, do not modify: `Assets/LeanTween/`, `Assets/TextMesh Pro/`, `Assets/Plugins/`,

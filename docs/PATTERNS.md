@@ -36,6 +36,7 @@ See the to-do list in `FEATURES.md`.
 | Mole | Travels underground (can't be hit), pops up next to the ninja, digs again | 2 |
 | Charger | Stops, shows a red warning line, dashes for a big hit | 3 |
 | Boss | Every 5th wave, alone. Charges; below 60% digs and summons slimes; below 30% enraged | — |
+| Golden runner | Only in the coin rush after a boss wave. Crosses the screen past the ninja, never attacks, dies to any damaging hit (4 coins; a Staff bolt only puts it to sleep), escapes otherwise | — |
 
 ## Wave scaling
 

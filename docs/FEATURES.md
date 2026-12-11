@@ -1,6 +1,7 @@
 # Ninia — features and ideas
 
 Lists:
+- **Areas of a complete game:** the map of everything a finished release needs, with status.
 - **Features:** in the prototype now.
 - **To do by hand:** design and tuning work for the developer, not for Claude.
 - **Planned:** agreed, in order.
@@ -12,6 +13,29 @@ should be able to go on almost endlessly; getting better at reading and combinin
 
 Keep the game small. Before planning a new feature, check it doesn't duplicate an existing one or add a control
 the player has to learn without a good reason.
+
+## Areas of a complete game
+
+What a finished mobile release needs. Status: **started**, **later** or **not started**. Areas 8, 10 and 13
+are the ones most often forgotten: without them the game may not pass store review, or you won't know why
+players leave.
+
+| # | Area | What it covers | Status |
+|---|---|---|---|
+| 1 | Core gameplay | Combat, enemies, waves, weapons, buffs, balance | Started (current focus) |
+| 2 | Progression | Coins, unlocks, bestiary, achievements, maybe a campaign | Started (coins) |
+| 3 | UI and UX | Menus, HUD, settings, tutorial for new players, screen sizes, translations | Later (Figma first) |
+| 4 | Art and effects | Characters, animations, hit effects, backgrounds | Not started |
+| 5 | Audio | Sound effects, music, vibration | Not started |
+| 6 | Saving | Local save, cloud save, moving progress to a new phone | Started (local JSON save) |
+| 7 | Monetization | Ads, in-app purchases, shop; no pay-to-win | Later (SDK is in the project, unused) |
+| 8 | Analytics and live ops | Crash reports, player stats (where they quit), remote balance tuning, events | Not started |
+| 9 | Security | Save editing, purchase checks on a server, hacked builds | Not started |
+| 10 | Performance | Cheap phones, battery, steady 60 FPS, app size | Not started |
+| 11 | Testing | Automated tests for game logic, testing on real devices | Not started (framework installed) |
+| 12 | Technical upkeep | Unity 6 upgrade, packages, automatic builds | Later (Unity 6 planned) |
+| 13 | Release and legal | Play Store listing, privacy policy, consent for ads, age rating, app signing, target Android version rules | Not started |
+| 14 | Marketing | Store screenshots and video, store keywords, community | Not started |
 
 ## Features (in the prototype)
 
@@ -52,8 +76,17 @@ the player has to learn without a good reason.
   Buffs add up and each has a cap; capped buffs aren't offered any more.
 - Waves stop getting harder at wave 20.
 
+### Progress (kept between runs)
+- Coins come from progress, not from every kill: each cleared wave (2 for wave 1, +1 per later wave) and the
+  boss (20). Shown in the HUD and on the game over screen. Nothing to spend them on yet (see Unlocks screen).
+- Coin rush after each boss wave: golden runners cross the screen without attacking; tap them before they
+  escape (4 coins each). A breather after the boss that still takes aim.
+- Best wave and best score.
+- One JSON save file with a version number (`ProtoSave.cs`). Saved after each wave, at game over and when the
+  app goes to the background.
+
 ### Tools
-- Editor: N skips a wave.
+- Editor: N skips a wave. Menu: reset the save, show the save file.
 - Menu: build and install on the phone.
 
 ## To do by hand
@@ -61,11 +94,9 @@ the player has to learn without a good reason.
   Table of patterns, enemies, answers and waves: `docs/PATTERNS.md`.
 
 ## Planned (in order)
-1. Coins and saving: coins kept between runs, one versioned JSON save file.
-2. Rare golden enemy: runs away instead of attacking; catch it for coins.
-3. Bestiary: a list of every enemy type you've defeated, with kill counts. Undefeated ones show as "???".
-4. Unlocks screen: spend coins on weapons, skins and starting buffs.
-5. Achievements, e.g. reach wave 10, kill a boss, throw 50 enemies. They give coins or unlocks.
+1. Bestiary: a list of every enemy type you've defeated, with kill counts. Undefeated ones show as "???".
+2. Unlocks screen: spend coins on weapons, skins and starting buffs.
+3. Achievements, e.g. reach wave 10, kill a boss, throw 50 enemies. They give coins or unlocks.
 
 ## Ideas (not decided)
 

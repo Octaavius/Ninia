@@ -12,7 +12,8 @@ namespace NiniaPrototype
     /// The wave's timeline waits while maxAlive enemies are alive.
     /// Waves stop getting harder at lastHarderWave, so a focused player can keep going.
     /// Every bossEvery-th wave is a boss wave: the boss alone (plus what it summons), by default.
-    /// The wave is cleared when all its enemies have spawned and died.
+    /// After a boss wave, ProtoGame starts a coin rush here (StartCoinRush): only golden runners.
+    /// The wave is cleared when all its enemies have spawned and died (or escaped).
     /// </summary>
     public class ProtoSpawner : MonoBehaviour
     {
@@ -56,6 +57,8 @@ namespace NiniaPrototype
         /// <summary>All of this wave's enemies have spawned (they may still be alive).</summary>
         public bool AllSpawned => LeftToSpawn == 0;
         public bool IsBossWave { get; private set; }
+        /// <summary>The coin rush after a boss wave is running (same wave number, only golden runners).</summary>
+        public bool IsCoinRush { get; private set; }
         /// <summary>This wave's boss, or null (also null once it is destroyed).</summary>
         public ProtoEnemy Boss { get; private set; }
         /// <summary>Waves of growth so far: 0 in wave 1, stops growing at lastHarderWave.</summary>
@@ -106,6 +109,7 @@ namespace NiniaPrototype
             nextIndex = 0;
             clock = -delay;
             Boss = null;
+            IsCoinRush = false;
             IsBossWave = bossType != null && bossEvery > 0 && wave % bossEvery == 0;
             bossPending = IsBossWave;
 
@@ -150,6 +154,29 @@ namespace NiniaPrototype
             }
             schedule.Sort((a, b) => a.time.CompareTo(b.time));
             WaveSize = schedule.Count + (IsBossWave ? 1 : 0);
+        }
+
+        /// <summary>
+        /// Coin rush, after a boss wave: count golden runners spread over duration seconds, from random sides.
+        /// Ends like a wave: when all have spawned and been caught or escaped.
+        /// </summary>
+        public void StartCoinRush(ProtoEnemyType runner, int count, float duration, float delay)
+        {
+            schedule.Clear();
+            announced.Clear();
+            nextIndex = 0;
+            clock = -delay;
+            Boss = null;
+            bossPending = false;
+            IsBossWave = false;
+            IsCoinRush = true;
+            NewPatterns.Clear();
+            for (int i = 0; i < count; i++)
+            {
+                float t = count > 1 ? duration * i / (count - 1) : 0f;
+                schedule.Add(new Scheduled { time = t, type = runner, angle = Random.Range(0f, 360f) });
+            }
+            WaveSize = count;
         }
 
         /// <summary>A random unlocked pattern that fits the budget left, or null when none does.</summary>
